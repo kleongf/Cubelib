@@ -1,58 +1,37 @@
 package io.github.kleongf.cubelib.fsm;
 
-import com.qualcomm.robotcore.util.ElapsedTime;
+import io.github.kleongf.cubelib.time.Clock;
 
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * One step of a {@link StateMachine}. A state finishes when a transition fires (after
+ * {@link #minTime}) or when {@link #maxTime} runs out, in which case the machine goes to the
+ * {@link #fallbackState} if one is set, otherwise to the next state in order.
+ *
+ * <p>Times are in milliseconds.
+ */
 public class State {
-    private final List<Transition> transitions = new ArrayList<>();
-    private int state = -1; // -1 = done, 0 = running
     private final String name;
+    private final List<Transition> transitions = new ArrayList<>();
     private Runnable entryRunnable;
     private Runnable exitRunnable;
     private double minTime = 0;
     private double maxTime = Double.POSITIVE_INFINITY;
-    private String nextState; // fallback or transition result
-    private ElapsedTime timer;
+    private String fallbackState;
+
+    private Clock clock = Clock.SYSTEM;
+    private long startNanos;
+    private boolean running;
+    private String nextState;
 
     public State() {
-        this.name = null;
+        this(null);
     }
 
     public State(String name) {
         this.name = name;
-    }
-
-    public void start() {
-        timer = new ElapsedTime();
-        timer.reset();
-        state = 0;
-        for (Transition transition : transitions) {
-            transition.start();
-        }
-        if (entryRunnable != null) {
-            entryRunnable.run();
-        }
-    }
-
-    public void run() {
-        if (state != 0) return;
-
-        for (Transition transition : transitions) {
-            transition.run(); // <-- Required to evaluate condition
-            if (transition.isFinished() && timer.milliseconds() >= minTime) {
-                nextState = transition.getNextState();
-                if (exitRunnable != null) exitRunnable.run();
-                state = -1;
-                return;
-            }
-        }
-        if (timer.milliseconds() >= maxTime) {
-            if (exitRunnable != null) exitRunnable.run();
-            state = -1;
-            // nextState should already be fallback if one was set
-        }
     }
 
     public State transition(Transition transition) {
@@ -70,23 +49,80 @@ public class State {
         return this;
     }
 
-    public State minTime(double minTime) {
-        this.minTime = minTime;
+    public State minTime(double milliseconds) {
+        this.minTime = milliseconds;
         return this;
     }
 
-    public State maxTime(double maxTime) {
-        this.maxTime = maxTime;
+    public State maxTime(double milliseconds) {
+        this.maxTime = milliseconds;
         return this;
     }
 
     public State fallbackState(String fallbackState) {
         if (fallbackState == null) throw new IllegalArgumentException("Fallback state cannot be null");
-        this.nextState = fallbackState;
+        this.fallbackState = fallbackState;
         return this;
     }
 
-    public String getNextState() {
+    void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    void start() {
+        startNanos = clock.nanoTime();
+        running = true;
+        nextState = fallbackState;
+        for (Transition transition : transitions) {
+            transition.start();
+        }
+        if (entryRunnable != null) {
+            entryRunnable.run();
+        }
+    }
+
+    void run() {
+        if (!running) return;
+
+        double elapsed = elapsedMilliseconds();
+        for (Transition transition : transitions) {
+            transition.run();
+            if (transition.isFinished() && elapsed >= minTime) {
+                nextState = transition.getNextState();
+                finish();
+                return;
+            }
+        }
+        if (elapsed >= maxTime) {
+            finish();
+        }
+    }
+
+    void interrupt() {
+        if (running) finish();
+    }
+
+    private void finish() {
+        running = false;
+        if (exitRunnable != null) exitRunnable.run();
+    }
+
+    private double elapsedMilliseconds() {
+        return (clock.nanoTime() - startNanos) / 1e6;
+    }
+
+    /** Names this state can jump to, for validation when the machine is built. */
+    List<String> referencedStates() {
+        List<String> names = new ArrayList<>();
+        if (fallbackState != null) names.add(fallbackState);
+        for (Transition transition : transitions) {
+            if (transition.getNextState() != null) names.add(transition.getNextState());
+        }
+        return names;
+    }
+
+    /** Where the machine goes next, or null to advance to the following state in order. */
+    String getNextState() {
         return nextState;
     }
 
@@ -95,7 +131,6 @@ public class State {
     }
 
     public boolean isFinished() {
-        return state == -1;
+        return !running;
     }
 }
-

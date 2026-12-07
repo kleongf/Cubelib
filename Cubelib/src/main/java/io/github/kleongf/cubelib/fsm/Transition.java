@@ -1,38 +1,42 @@
 package io.github.kleongf.cubelib.fsm;
 
-import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 
+/**
+ * Leaves the owning {@link State} once its condition is true. With no next state, the machine
+ * advances to the following state in order.
+ */
 public class Transition {
-    private int state; // -1 = finished, 0 = active
-    private final Supplier<Boolean> condition;
+    private final BooleanSupplier condition;
     private final String nextState;
+    private boolean active;
 
-    public Transition(Supplier<Boolean> condition, String nextState) {
+    public Transition(BooleanSupplier condition, String nextState) {
+        if (condition == null) throw new IllegalArgumentException("Transition condition cannot be null");
         this.condition = condition;
         this.nextState = nextState;
-        this.state = -1;
     }
 
-    public Transition(Supplier<Boolean> condition) {
+    public Transition(BooleanSupplier condition) {
         this(condition, null);
     }
 
-    public void start() {
-        state = 0;
+    void start() {
+        active = true;
     }
 
-    public void run() {
-        if (state == 0 && condition.get()) {
-            state = -1;
+    /** Latches once the condition is seen true, so a brief pulse still counts after minTime. */
+    void run() {
+        if (active && condition.getAsBoolean()) {
+            active = false;
         }
+    }
+
+    boolean isFinished() {
+        return !active;
     }
 
     public String getNextState() {
         return nextState;
     }
-
-    public boolean isFinished() {
-        return state == -1;
-    }
 }
-

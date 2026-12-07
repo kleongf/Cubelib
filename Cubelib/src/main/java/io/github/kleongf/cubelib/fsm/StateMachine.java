@@ -1,58 +1,81 @@
 package io.github.kleongf.cubelib.fsm;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.stream.IntStream;
+import io.github.kleongf.cubelib.time.Clock;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Runs {@link State}s in order, or jumps by name when a transition or fallback names a state.
+ * Call {@link #periodic()} once per loop. A machine can be started again after it finishes.
+ */
 public class StateMachine {
     private final List<State> states;
+    private final Map<String, Integer> indexByName = new HashMap<>();
     private int index;
     private boolean running;
 
     public StateMachine(State... states) {
-        this.states = new ArrayList<>(Arrays.asList(states));
-        this.index = 0;
-        this.running = false;
+        this(Clock.SYSTEM, states);
     }
 
-    public void start() {
-        if (!states.isEmpty()) {
-            index = 0;
-            running = true;
-            states.get(0).start();
+    /**
+     * @throws IllegalArgumentException if two states share a name, or a transition or fallback
+     *                                  names a state that is not in this machine
+     */
+    public StateMachine(Clock clock, State... states) {
+        this.states = Arrays.asList(states.clone());
+        for (int i = 0; i < states.length; i++) {
+            State state = states[i];
+            state.setClock(clock);
+            String name = state.getName();
+            if (name != null && indexByName.put(name, i) != null) {
+                throw new IllegalArgumentException("Duplicate state name: " + name);
+            }
+        }
+        for (State state : states) {
+            for (String target : state.referencedStates()) {
+                if (!indexByName.containsKey(target)) {
+                    throw new IllegalArgumentException("Unknown state name: " + target);
+                }
+            }
         }
     }
 
-    private int getIndex(String stateName) {
-        return IntStream.range(0, states.size())
-                .filter(i -> stateName != null &&
-                        stateName.equals(states.get(i).getName()))
-                .findFirst()
-                .orElse(-1);
+    public void start() {
+        if (states.isEmpty()) return;
+        index = 0;
+        running = true;
+        states.get(0).start();
     }
 
-    public void update() {
+    public void periodic() {
         if (!running) return;
 
         State current = states.get(index);
         current.run();
+        if (!current.isFinished()) return;
 
-        if (current.isFinished()) {
-            String nextStateName = current.getNextState();
-            int nextIndex = (nextStateName != null) ? getIndex(nextStateName) : index + 1;
-
-            if (nextIndex >= 0 && nextIndex < states.size()) {
-                index = nextIndex;
-                states.get(index).start();
-            } else {
-                running = false;
-            }
+        String nextName = current.getNextState();
+        int nextIndex = nextName != null ? indexByName.get(nextName) : index + 1;
+        if (nextIndex < states.size()) {
+            index = nextIndex;
+            states.get(index).start();
+        } else {
+            running = false;
         }
+    }
+
+    /** Stops the machine, running the current state's exit action. Does nothing if not running. */
+    public void interrupt() {
+        if (!running) return;
+        running = false;
+        states.get(index).interrupt();
     }
 
     public boolean isFinished() {
         return !running;
     }
 }
-

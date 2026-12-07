@@ -1,39 +1,42 @@
 package io.github.kleongf.cubelib.robot;
 
-import io.github.kleongf.cubelib.fsm.StateMachine;
-import java.util.ArrayList;
-
+/**
+ * Base class for a robot. Register subsystems in the constructor, then call {@link #init()},
+ * {@link #start()} and {@link #periodic()} from the OpMode. Each registered subsystem gets every
+ * call exactly once; overrides must call {@code super}.
+ */
 public abstract class Robot {
-    private final ArrayList<StateMachine> commands;
-    private final ArrayList<Subsystem> subsystems;
+    private final CommandScheduler scheduler = new CommandScheduler();
 
-    // initialize commands and subsystems
-    public Robot() {
-        commands = new ArrayList<>();
-        subsystems = new ArrayList<>();
+    protected final void register(Subsystem... subsystems) {
+        scheduler.register(subsystems);
     }
 
-    // You would register commands and subsystems when initializing your robot
-    public void registerCommand(StateMachine command) {
-        commands.add(command);
-    }
-    public void registerSubsystem(Subsystem subsystem) {
-        subsystems.add(subsystem);
+    public void init() {
+        scheduler.init();
     }
 
-    // placed in the update() method of an OpMode
-    public void update() {
-        for (Subsystem subsystem : subsystems) {
-            subsystem.update();
-        }
-        for (StateMachine command : commands) {
-            command.update();
-        }
-    }
-    // placed in the start() method of an OpMode
     public void start() {
-        for (Subsystem subsystem : subsystems) {
-            subsystem.start();
-        }
+        scheduler.start();
+    }
+
+    public void periodic() {
+        scheduler.run();
+    }
+
+    public void schedule(Command command) {
+        scheduler.schedule(command);
+    }
+
+    public void cancel(Command command) {
+        scheduler.cancel(command);
+    }
+
+    public void cancelAll() {
+        scheduler.cancelAll();
+    }
+
+    public CommandScheduler getScheduler() {
+        return scheduler;
     }
 }
