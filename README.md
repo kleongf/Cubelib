@@ -4,12 +4,13 @@ An Android/Java utility library created by FTC Team 23641 Cuberobot. Cubelib col
 
 ## Included APIs
 
-- feedback/feedforward controllers: `BangBangController` and `PIDSVGController`
+- controllers: `PIDController` (with setpoint weighting), `Feedforward`, and `BangBangController`
 - finite-state machines with entry/exit actions, timed fallbacks, and conditional transitions
-- math helpers, interpolation lookup tables, and matrix operations
-- lightweight `Robot` and `Subsystem` lifecycle base classes
+- a command scheduler: `Robot`, `Subsystem`, and `Command`, where a command owns the subsystems it requires
+- math helpers, lookup tables, unit conversions, matrix operations, and footprint geometry
+- field helpers: `Alliance` and a per-season `Flipper` for mirroring poses between alliances
 
-The library package is `io.github.kleongf.cubelib`. It targets Java 8, Android API 24+, and FTC `RobotCore` 10.2.0.
+The library package is `io.github.kleongf.cubelib`. It targets Java 8 and Android API 24+, and has no runtime dependencies, so it works with any FTC SDK version.
 
 ## Build locally
 
@@ -33,7 +34,7 @@ The Gradle module contains Maven publication configuration, but publishing requi
 ## Source layout
 
 - `Cubelib/src/main/java/io/github/kleongf/cubelib/` — library source.
-- `Cubelib/src/test/` and `Cubelib/src/androidTest/` — test locations.
+- `Cubelib/src/test/` — JVM unit tests.
 - `FtcRobotController/` and `TeamCode/` — FTC SDK host application used for integration.
 
 ---
