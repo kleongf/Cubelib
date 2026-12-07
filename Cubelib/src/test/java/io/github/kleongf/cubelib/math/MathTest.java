@@ -62,6 +62,33 @@ public class MathTest {
     }
 
     @Test
+    public void wrapReturnsHalfOpenRange() {
+        assertEquals(0, MathUtil.wrap(360, 0, 360), EPS);
+        assertEquals(0, MathUtil.wrap(0, 0, 360), EPS);
+        assertEquals(350, MathUtil.wrap(-10, 0, 360), EPS);
+        assertEquals(10, MathUtil.wrap(730, 0, 360), EPS);
+        assertEquals(-170, MathUtil.wrap(190, -180, 180), EPS);
+        assertEquals(-180, MathUtil.wrap(180, -180, 180), EPS);
+        assertEquals(179, MathUtil.wrap(-181, -180, 180), EPS);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void wrapRejectsEmptyRange() {
+        MathUtil.wrap(1, 5, 5);
+    }
+
+    @Test
+    public void unitConversionsRoundTrip() {
+        assertEquals(0.0254, Units.inchesToMeters(1), EPS);
+        assertEquals(1, Units.metersToInches(0.0254), EPS);
+        assertEquals(0.3048, Units.feetToMeters(1), EPS);
+        assertEquals(25.4, Units.inchesToMillimeters(1), EPS);
+        assertEquals(0.45359237, Units.poundsToKilograms(1), EPS);
+        assertEquals(1, Units.kilogramsToPounds(0.45359237), EPS);
+        assertEquals(1.5, Units.millisecondsToSeconds(1500), EPS);
+    }
+
+    @Test
     public void inverseLerpClampsBothEnds() {
         assertEquals(0.25, MathUtil.inverseLerp(0, 4, 1), EPS);
         assertEquals(1, MathUtil.inverseLerp(0, 4, 9), EPS);

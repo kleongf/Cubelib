@@ -34,31 +34,30 @@ public final class MathUtil {
         return Math.abs(value - expected) <= epsilon;
     }
 
-    /** Wraps input into [minimumInput, maximumInput]. Adapted from WPILib's MathUtil. */
-    public static double inputModulus(double input, double minimumInput, double maximumInput) {
-        double modulus = maximumInput - minimumInput;
-
-        int numMax = (int) ((input - minimumInput) / modulus);
-        input -= numMax * modulus;
-
-        int numMin = (int) ((input - maximumInput) / modulus);
-        input -= numMin * modulus;
-
-        return input;
+    /**
+     * Wraps value into the half-open range [min, max), as when an angle passes all the way around.
+     *
+     * @throws IllegalArgumentException if max is not greater than min
+     */
+    public static double wrap(double value, double min, double max) {
+        double range = max - min;
+        if (!(range > 0)) throw new IllegalArgumentException("max must be greater than min");
+        // Java's % keeps the sign of the dividend, so shift negatives up before the final %.
+        double offset = ((value - min) % range + range) % range;
+        double wrapped = min + offset;
+        return wrapped < max ? wrapped : min; // adding min back can round up to exactly max
     }
 
     private static final double TAU = 2 * Math.PI;
 
     /** Wraps an angle in radians into [0, 2π). */
     public static double angleModulus(double radians) {
-        double wrapped = radians % TAU;
-        if (wrapped < 0) wrapped += TAU;
-        return wrapped >= TAU ? 0 : wrapped; // a tiny negative input rounds up to exactly 2π
+        return wrap(radians, 0, TAU);
     }
 
     /** Wraps an angle in radians into [-π, π). */
     public static double angleModulusSigned(double radians) {
-        return angleModulus(radians + Math.PI) - Math.PI;
+        return wrap(radians, -Math.PI, Math.PI);
     }
 
     /**
