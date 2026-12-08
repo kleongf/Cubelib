@@ -36,7 +36,7 @@ android {
 }
 
 group = "io.github.kleongf" // TODO: change this
-version = "1.0.0-beta.1" // TODO: change this
+version = "1.0.0-beta.2" // TODO: change this
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
