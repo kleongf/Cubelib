@@ -5,7 +5,7 @@ An Android/Java utility library created by FTC Team 23641 Cuberobot. Cubelib col
 ## Included APIs
 
 - controllers: `PIDController` (with setpoint weighting), `Feedforward`, and `BangBangController`
-- finite-state machines with entry/exit actions, timed fallbacks, and conditional transitions
+- finite-state machines with entry/exit actions, timed fallbacks, conditional transitions, and `getCurrentStateName()` for telemetry
 - a command scheduler: `Robot`, `Subsystem`, and `Command`, where a command owns the subsystems it requires
 - math helpers, lookup tables, unit conversions, matrix operations, and footprint geometry
 - field helpers: `Alliance` and a per-season `Flipper` for mirroring poses between alliances

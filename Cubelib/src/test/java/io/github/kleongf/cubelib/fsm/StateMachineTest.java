@@ -2,6 +2,7 @@ package io.github.kleongf.cubelib.fsm;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.kleongf.cubelib.time.FakeClock;
@@ -159,6 +160,68 @@ public class StateMachineTest {
 
         assertEquals(2, enters.get());
         assertFalse(sm.isFinished());
+    }
+
+    @Test
+    public void currentStateNameIsNullBeforeStart() {
+        StateMachine sm = new StateMachine(clock, new State("a"));
+
+        assertNull(sm.getCurrentStateName());
+    }
+
+    @Test
+    public void currentStateNameTracksNamedTransitions() {
+        StateMachine sm = new StateMachine(clock,
+                new State("start").transition(new Transition(() -> true, "park")),
+                new State("middle"),
+                new State("park"));
+
+        sm.start();
+        assertEquals("start", sm.getCurrentStateName());
+
+        sm.periodic();
+        assertEquals("park", sm.getCurrentStateName());
+    }
+
+    @Test
+    public void currentStateNameFollowsSequentialAdvanceAndFallback() {
+        StateMachine sm = new StateMachine(clock,
+                new State("first").transition(new Transition(() -> true)),
+                new State("second").maxTime(10).fallbackState("last"),
+                new State("skipped"),
+                new State("last"));
+
+        sm.start();
+        sm.periodic();
+        assertEquals("second", sm.getCurrentStateName());
+
+        clock.advanceMillis(10);
+        sm.periodic();
+        assertEquals("last", sm.getCurrentStateName());
+    }
+
+    @Test
+    public void currentStateNameIsNullForUnnamedState() {
+        StateMachine sm = new StateMachine(clock, new State());
+
+        sm.start();
+
+        assertNull(sm.getCurrentStateName());
+    }
+
+    @Test
+    public void currentStateNameIsNullAfterFinishOrInterrupt() {
+        StateMachine finishing = new StateMachine(clock,
+                new State("only").transition(new Transition(() -> true)));
+        finishing.start();
+        finishing.periodic();
+        assertTrue(finishing.isFinished());
+        assertNull(finishing.getCurrentStateName());
+
+        StateMachine interrupted = new StateMachine(clock, new State("only"));
+        interrupted.start();
+        interrupted.interrupt();
+        assertNull(interrupted.getCurrentStateName());
     }
 
     @Test(expected = IllegalArgumentException.class)

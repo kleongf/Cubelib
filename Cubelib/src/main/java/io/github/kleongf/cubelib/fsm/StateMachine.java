@@ -78,4 +78,9 @@ public class StateMachine {
     public boolean isFinished() {
         return !running;
     }
+
+    /** Name of the state the machine is in, or null if it is not running or that state has no name. */
+    public String getCurrentStateName() {
+        return running ? states.get(index).getName() : null;
+    }
 }
