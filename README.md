@@ -9,8 +9,9 @@ An Android/Java utility library created by FTC Team 23641 Cuberobot. Cubelib col
 - a command scheduler: `Robot`, `Subsystem`, and `Command`, where a command owns the subsystems it requires
 - math helpers, lookup tables, unit conversions, matrix operations, and footprint geometry
 - field helpers: `Alliance` and a per-season `Flipper` for mirroring poses between alliances
+- a path follower: build a `Path` from waypoints, Bezier curves and splines, give each part its own heading rule, and drive it with `Follower` on a mecanum drivetrain with any localizer (`Mecanum`, `Follower`, `PinpointLocalizer`, `DeadWheelLocalizer`, `OctoQuadLocalizer`). See the quickstart below.
 
-The library package is `io.github.kleongf.cubelib`. It targets Java 8 and Android API 24+, and has no runtime dependencies, so it works with any FTC SDK version.
+The library package is `io.github.kleongf.cubelib`. It targets Java 8 and Android API 24+. It brings no dependencies of its own. The path follower's hardware classes (`Mecanum`, the localizers) use the FTC SDK your app already has, and are built against SDK 11.0.0. Everything else needs no SDK.
 
 ## Build locally
 
@@ -29,7 +30,148 @@ dependencies {
 }
 ```
 
-The Gradle module contains Maven publication configuration, but publishing requires your own Sonatype and GPG credentials; those are not needed to build or use the library locally.
+The Gradle module contains Maven publication configuration. Publishing to Maven Central needs your own Sonatype and GPG credentials. Publishing to your own computer needs none (see the quickstart).
+
+## Path follower quickstart
+
+The follower drives a mecanum robot along a path and tells you when it is done. You enter your motor names, tune three numbers, and run a path. Distances are in inches and angles in radians, unless a method says degrees.
+
+### 1. Install
+
+Add the library to your app's `build.gradle`:
+
+```groovy
+dependencies {
+    implementation 'io.github.kleongf:Cubelib:1.0.0-beta.3'
+}
+```
+
+The path follower is not on Maven Central yet. Until a release includes it, put it on your own computer first. In this repository, run:
+
+```bash
+./gradlew :Cubelib:deployLocal
+```
+
+This writes the library to `~/.m2` and needs no keys. Then add `mavenLocal()` as the first line of the `repositories` block in your app's `build.dependencies.gradle`, before `mavenCentral()`, so the local copy wins over the older one on Maven Central. Use the line above, with the version in `Cubelib/build.gradle.kts`. If you work in a clone of this repository, you can skip all of this and use `implementation project(':Cubelib')`.
+
+Your app needs FTC SDK 11.0.0 or newer.
+
+### 2. Constants
+
+Copy the samples in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pathfollower/` into your app. Edit only `Constants.java`. Every sample reads from it.
+
+```java
+public static final MecanumConfig DRIVE = new MecanumConfig()
+        .frontLeft("frontLeft", REVERSE)
+        .frontRight("frontRight", FORWARD)
+        .backLeft("backLeft", REVERSE)
+        .backRight("backRight", FORWARD)
+        .size(9.15, 10.39)                   // wheelbase, then track width, in inches
+        .whenStopped(DcMotor.ZeroPowerBehavior.BRAKE);
+
+public static final FollowerConfig FOLLOWER = new FollowerConfig(1.76, 0.110, 0.0254); // kS, kV, kA
+```
+
+Use the motor names from your robot configuration. Choose each direction so that positive power turns that wheel forward. The three `FollowerConfig` numbers are placeholders until you run the feedforward tuner.
+
+### 3. Check in this order
+
+Each sample is an OpMode in the group "Path Follower". Do not skip ahead. A wrong wheel direction looks like a tuning problem later.
+
+1. **1 Drivetrain Check.** Put the robot on blocks. Hold X, Y, A or B to spin one wheel at low power. The wheel named on screen should move, and it should turn forward. Stopping is automatic when you let go.
+2. **2 Localizer Check.** The motors stay off. Push the robot by hand. At heading 0, pushing forward raises x, pushing left raises y, and turning counterclockwise raises heading. Fix this before you go on, because everything after it trusts these signs.
+3. **3 Feedforward Tuner.** Clear about 4 feet in front of the robot. Hold A for each of four tests. It prints your `FollowerConfig` numbers. Paste them into `Constants`. Letting go of A stops the robot at once.
+4. **4 Follower Demo.** Start the robot at (24, 24) facing +x, with space around it. It follows a path with a corner, a curve and a spline, then shows `ARRIVED` or `TIMED_OUT`.
+
+### 4. Coordinates
+
+The follower uses [Pedro Pathing's](https://pedropathing.com) coordinates.
+
+| | |
+|---|---|
+| Units | Inches. Radians for angles. |
+| Origin | The bottom-left corner of the field. |
+| Axes | x goes right and y goes up. |
+| Heading | 0 faces +x. Counterclockwise is positive. |
+| On the robot | x is forward and y is left. |
+
+`Pose2d.degrees(24, 24, 90)` is a pose with the heading in degrees.
+
+### 5. Build a path
+
+```java
+Follower follower = new Follower(localizer, new Mecanum(hardwareMap, Constants.DRIVE), Constants.FOLLOWER);
+follower.setPose(Pose2d.degrees(24, 24, 0));
+
+follower.follow(Path.from(follower.pose())
+        .waypoints(6, Pose2d.degrees(48, 24, 0), Pose2d.degrees(48, 48, 90)) // 6 in corner cut
+        .bezierTo(Heading.tangent(), new Vector2d(48, 60), new Vector2d(60, 72), new Vector2d(72, 72))
+        .splineTo(Heading.facing(120, 72), new Vector2d(84, 60), new Vector2d(84, 36))
+        .turnTo(0));
+
+while (opModeIsActive() && !follower.isFinished()) {
+    follower.periodic();
+}
+follower.stop();
+```
+
+A path is a list of parts. Each part is a curve plus a rule for where the robot faces:
+
+| Method | Curve |
+|---|---|
+| `waypoints(cornerCut, poses...)` | Straight lines through the poses. Each corner is rounded. Each pose sets a heading. |
+| `lineTo(heading, end)` | A straight line. |
+| `bezierTo(heading, points...)` | A Bezier curve. The last point is the end. The others pull the curve. |
+| `splineTo(heading, points...)` | A smooth curve through every point. |
+| `turnTo(heading)` | No movement. Turns in place. |
+| `then(curve, heading)` | Any `Curve` you write. It takes a `t` from 0 to 1 and gives a point. |
+
+| Heading rule | The robot faces |
+|---|---|
+| `Heading.hold()` | The way it faced when the part started. |
+| `Heading.linearTo(angle)` | Turns evenly to the angle, the short way. |
+| `Heading.tangent()` | The way it drives. |
+| `Heading.tangent().plus(Math.PI)` | Backward, so it drives in reverse. |
+| `Heading.facing(x, y)` | A point on the field. |
+
+A part must start where the last one ended. A `Path` never changes, so you can keep it in a field and reuse it. The robot slows to a stop only to turn in place or to reverse. If a heading rule starts at a new heading, the robot blends to it over the first 12 inches. Call `turnTo()` first to turn in place instead.
+
+### 6. When a path is finished
+
+`isFinished()` is true once there is nothing left to wait for. `status()` says why.
+
+| `status()` | Meaning | `isBusy()` | `isFinished()` |
+|---|---|---|---|
+| `IDLE` | Nothing followed yet. | no | no |
+| `FOLLOWING` | On the way. | yes | no |
+| `ARRIVED` | Reached the end pose. | no | yes |
+| `TIMED_OUT` | Ran out of time. The motors are stopped. | no | yes |
+| `STOPPED` | `stop()` was called before the end. | no | yes |
+
+Check `status() == Follower.Status.ARRIVED` when it matters that the robot got there. A timeout ends the wait too, so `isFinished()` alone cannot tell success from failure. The timeout is 15 seconds. Change it in `FollowerConfig.timeoutSeconds` or pass your own: `follow(path, holdEnd, seconds)`.
+
+Arrived means the robot is within `positionTolerance` and `headingToleranceDegrees` of the end, and nearly at rest. With `follow(path, true)` it keeps correcting at the end pose until you call `stop()`.
+
+Other getters, such as `completion()`, `crossTrackError()` and `headingError()`, describe the robot as of the last `periodic()`. They work with no path too, so TeleOp can read them.
+
+### 7. Localizers
+
+`Constants.localizer()` builds yours. Pick one.
+
+- **`PinpointLocalizer`** wraps the goBILDA Pinpoint. Set it up with the SDK's own `GoBildaPinpointDriver` calls (offsets, pod type, directions), as in the sample, then pass it in.
+- **`DeadWheelLocalizer`** takes two or three dead wheels and an optional IMU. Each wheel says where it sits and which way it rolls:
+
+```java
+new DeadWheelLocalizer(
+        Wheel.forward(5.2, Encoder.of(hardwareMap, "leftOdo", TICKS_PER_INCH)),
+        Wheel.forward(-5.2, Encoder.of(hardwareMap, "rightOdo", TICKS_PER_INCH)),
+        Wheel.strafe(-4, Encoder.of(hardwareMap, "backOdo", TICKS_PER_INCH)))
+        .withImu(() -> imuHeadingRadians);
+```
+
+  `Encoder.of` undoes a motor's direction, so changing a drive direction does not flip your odometry.
+- **`OctoQuadLocalizer`** wraps the SDK's `OctoQuad`.
+- Your own: implement `Localizer`. It needs `update()`, `pose()`, `fieldVelocity()` and `setPose()`.
 
 ## Source layout
 

@@ -58,17 +58,19 @@ deployer {
         developer("Kevin Fong", "gevikfonn@gmail.com") // TODO: change this
     }
 
-    signing {
-        key = secret("MVN_GPG_KEY")
-        password = secret("MVN_GPG_PASSWORD")
-    }
-
     content {
         // Sources and javadoc jars come from AGP's publishing block above.
         androidComponents("release")
     }
 
+    // Publishes to ~/.m2 with no signing and no secrets, so a team can try the library first.
+    localSpec()
+
     centralPortalSpec {
+        signing {
+            key = secret("MVN_GPG_KEY")
+            password = secret("MVN_GPG_PASSWORD")
+        }
         auth {
             user = secret("SONATYPE_USERNAME")
             password = secret("SONATYPE_PASSWORD")
