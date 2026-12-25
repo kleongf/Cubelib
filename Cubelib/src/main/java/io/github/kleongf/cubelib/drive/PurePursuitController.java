@@ -9,8 +9,8 @@ import java.util.List;
 /**
  * Turns a pose into the velocity and acceleration to command, one leg of the path at a time. The
  * robot drives toward a point one lookahead further along the leg at the planned speed, and its
- * heading is controlled separately. Near the end of a leg it drives at the end point with a speed
- * set by the distance left, which is also how it holds a pose.
+ * heading is controlled separately. Within one lookahead of the end of a leg it drives at the end
+ * pose with a speed set by the distance left, which is also how it holds a pose.
  */
 final class PurePursuitController {
     private static final ChassisSpeeds PURE_TURN = new ChassisSpeeds(0, 0, 1);
@@ -53,11 +53,9 @@ final class PurePursuitController {
         lookahead = points.get(ahead).pose;
 
         double toTarget = pose.distanceTo(lookahead);
-        // The path's own heading counts until the robot is at the end, so a curved ending stays on its rule.
-        boolean atEnd = ending && toTarget < config.positionTolerance;
         ChassisSpeeds direction = toTarget < 1e-6 ? ChassisSpeeds.ZERO : new ChassisSpeeds(
                 (lookahead.x - pose.x) / toTarget, (lookahead.y - pose.y) / toTarget,
-                atEnd ? 0 : closest.headingRate).fieldToRobot(pose.heading);
+                ending ? 0 : closest.headingRate).fieldToRobot(pose.heading);
 
         double limit = ending
                 ? DriveFeedforward.approachSpeed(toTarget, config.positionKp, config.maxAccel)
@@ -66,7 +64,7 @@ final class PurePursuitController {
         double accel = MathUtil.clamp((next - speed) / dt, -config.maxAccel, config.maxAccel);
         speed = next;
 
-        headingError = Heading.turn(pose.heading, (atEnd ? end : closest).pose.heading);
+        headingError = Heading.turn(pose.heading, (ending ? end : closest).pose.heading);
         double maxTurn = feedforward.maxSpeed(PURE_TURN);
         double omega = speed * direction.omega + DriveFeedforward.approachSpeed(
                 headingError, config.headingKp, feedforward.maxAccel(PURE_TURN, 0));
@@ -74,7 +72,8 @@ final class PurePursuitController {
         acceleration = new ChassisSpeeds(direction.vx * accel, direction.vy * accel, 0);
 
         double headingTolerance = Math.toRadians(config.headingToleranceDegrees);
-        boolean legDone = atEnd
+        boolean legDone = ending
+                && toTarget < config.positionTolerance
                 && Math.abs(headingError) < headingTolerance
                 && fieldVelocity.speed() < config.positionKp * config.positionTolerance
                 && Math.abs(fieldVelocity.omega) < config.headingKp * headingTolerance;
