@@ -29,10 +29,18 @@ public class Constants {
             .backLeft("backLeft", REVERSE)
             .backRight("backRight", FORWARD)
             .size(9.15, 10.39) // wheelbase, then track width: distance between the wheel centers
-            .whenStopped(DcMotor.ZeroPowerBehavior.BRAKE);
+            .stopInAuto(DcMotor.ZeroPowerBehavior.BRAKE)
+            .stopInTeleOp(DcMotor.ZeroPowerBehavior.BRAKE);
 
     /** kS, kV and kA are placeholders. FeedforwardTuner measures yours. */
     public static final FollowerConfig FOLLOWER = new FollowerConfig(1.76, 0.110, 0.0254);
+
+    // Paths and TeleOp locks both use these gains. Tune them after kS, kV and kA.
+    static {
+        FOLLOWER.velocityKp = 0.2; // volts per in/s of wheel speed error
+        FOLLOWER.positionKp = 5; // in/s per inch from the end of the path or from the lock
+        FOLLOWER.headingKp = 5; // rad/s per rad of heading error
+    }
 
     /** Builds your localizer. Replace the body if you use dead wheels or an OctoQuad. */
     public static Localizer localizer(HardwareMap hardwareMap) {

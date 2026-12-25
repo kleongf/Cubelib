@@ -67,12 +67,21 @@ public static final MecanumConfig DRIVE = new MecanumConfig()
         .backLeft("backLeft", REVERSE)
         .backRight("backRight", FORWARD)
         .size(9.15, 10.39)                   // wheelbase, then track width, in inches
-        .whenStopped(DcMotor.ZeroPowerBehavior.BRAKE);
+        .stopInAuto(DcMotor.ZeroPowerBehavior.BRAKE)
+        .stopInTeleOp(DcMotor.ZeroPowerBehavior.BRAKE);
 
 public static final FollowerConfig FOLLOWER = new FollowerConfig(1.76, 0.110, 0.0254); // kS, kV, kA
+
+static {
+    FOLLOWER.velocityKp = 0.2;
+    FOLLOWER.positionKp = 5;
+    FOLLOWER.headingKp = 5;
+}
 ```
 
-Use the motor names from your robot configuration. Choose each direction so that positive power turns that wheel forward. The three `FollowerConfig` numbers are placeholders until you run the feedforward tuner.
+Use the motor names from your robot configuration. Choose each direction so that positive power turns that wheel forward. The three `FollowerConfig` numbers are placeholders until you run the feedforward tuner. Leave the three gains alone until you [tune them](#9-tune-the-gains).
+
+`stopInAuto` and `stopInTeleOp` choose what the motors do at zero power. `BRAKE` stops the robot short and `FLOAT` lets it coast. The motors use the auto setting until the first `drive()` or `driveFieldCentric()`, and the TeleOp setting from then until the OpMode ends.
 
 ### 3. Check in this order
 
@@ -210,6 +219,22 @@ new DeadWheelLocalizer(
   With two wheels the IMU is required. `Encoder.of` undoes a motor's direction, so changing a drive direction does not flip your odometry.
 - **`OctoQuadLocalizer`** wraps the SDK's `OctoQuad`.
 - Your own: implement `Localizer`. It needs `update()`, `pose()`, `fieldVelocity()` and `setPose()`.
+
+### 9. Tune the gains
+
+Measure kS, kV and kA with the feedforward tuner first. The gains only correct what those three get wrong.
+
+One set of gains does everything that is closed loop: paths, held poses, and locked axes in TeleOp. Sticks without a lock set the power directly and use no gains.
+
+| `FollowerConfig` | Default | Raise it if | Lower it if |
+|---|---|---|---|
+| `velocityKp` | 0.2 volts per in/s | The robot falls behind its target speed, or is easy to push away from a held pose. | The motors buzz. |
+| `headingKp` | 5 rad/s per rad | The robot is slow to reach a heading. | The heading wobbles. |
+| `positionKp` | 5 in/s per inch | The last few inches to the end or to a lock are slow. | The robot overshoots the end or the lock. |
+
+Tune them in that order, because the other two ask for a speed and `velocityKp` makes the wheels reach it. Use the Follower Demo for paths and the TeleOp Demo for locks. There is no I or D gain. `velocityKp` does the damping.
+
+`maxSpeed` and `maxAccel` limit paths and the x and y locks. Raise `maxAccel` from its default of 60 in/s² until the wheels slip, then go back a little.
 
 ## Source layout
 
