@@ -39,6 +39,10 @@ group = "io.github.kleongf" // TODO: change this
 version = "1.0.0-beta.3" // TODO: change this
 
 dependencies {
+    // Teams bring their own SDK. This is the oldest version the library is compiled against.
+    val sdk = listOf("RobotCore", "Hardware").map { "org.firstinspires.ftc:$it:11.0.0" }
+    sdk.forEach { compileOnly(it) }
+    sdk.forEach { testImplementation(it) }
     testImplementation("junit:junit:4.13.2")
 }
 
