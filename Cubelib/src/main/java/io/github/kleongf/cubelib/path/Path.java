@@ -1,6 +1,7 @@
 package io.github.kleongf.cubelib.path;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -16,7 +17,9 @@ public final class Path {
     private static final double SPACING = 1;
     private static final double SAME_POINT = 0.04;
     private static final double HEADING_BLEND = 12;
-    private static final double DIRECTION_STEP = 1e-4;
+    private static final double SAMPLING_ERROR = 0.01;
+    /** Has to be more than SAMPLING_ERROR, so that the curve always moves within one step. */
+    private static final double DIRECTION_STEP = 0.02;
 
     /** One curve, sampled evenly by distance. A single pose is a turn in place. */
     public static final class Segment {
@@ -68,7 +71,10 @@ public final class Path {
 
     /** Adds a smooth curve through every point. It keeps the path's direction, unless that means turning back. */
     public Path splineTo(Heading heading, Vector2d... points) {
-        double direction = points[0].minus(end().position()).angle();
+        Vector2d here = end().position();
+        Vector2d next = here;
+        for (int i = 0; i < points.length && next.distanceTo(here) <= SAME_POINT; i++) next = points[i];
+        double direction = next.minus(here).angle();
         if (!segments.isEmpty() && !last().turnsInPlace() && !reverses(last().endDirection, direction)) {
             direction = last().endDirection;
         }
@@ -132,6 +138,7 @@ public final class Path {
         }
         double[] distance = distances(curve);
         double length = distance[distance.length - 1];
+        requireNumber(length, from);
         boolean moves = length >= SAME_POINT;
         int steps = moves ? (int) Math.ceil(length / SPACING) : 0;
 
@@ -139,18 +146,14 @@ public final class Path {
         double startDirection = 0;
         double direction = from.heading;
         double headingJump = 0;
-        int cell = 0;
         for (int k = 0; k <= steps; k++) {
             double s = k == steps ? 1 : (double) k / steps;
-            while (cell < distance.length - 2 && distance[cell + 1] < s * length) cell++;
-            double cellLength = distance[cell + 1] - distance[cell];
-            double intoCell = cellLength > 0 ? (s * length - distance[cell]) / cellLength : 0;
-            double t = s == 1 ? 1 : (cell + intoCell) / (distance.length - 1);
-
-            Vector2d point = curve.at(t);
-            Vector2d travel = curve.at(Math.min(1, t + DIRECTION_STEP)).minus(curve.at(Math.max(0, t - DIRECTION_STEP)));
+            Vector2d point = curve.at(s == 1 ? 1 : tAt(distance, s * length));
+            Vector2d travel = curve.at(tAt(distance, Math.min(length, s * length + DIRECTION_STEP)))
+                    .minus(curve.at(tAt(distance, Math.max(0, s * length - DIRECTION_STEP))));
             if (moves && travel.norm() > 0) direction = travel.angle();
             double heading = rule.at(s, from.heading, new Pose2d(point.x, point.y, direction));
+            requireNumber(point.x + point.y + heading, from);
             if (k == 0) {
                 startDirection = direction;
                 headingJump = moves ? Heading.turn(heading, from.heading) : 0;
@@ -166,13 +169,31 @@ public final class Path {
         return new Path(start, all);
     }
 
-    /** Distance along the curve at evenly spaced t, with enough steps that more would not change the length. */
+    private static void requireNumber(double value, Pose2d from) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw new IllegalArgumentException("The part of the path after " + from + " has a point or heading that is not a number");
+        }
+    }
+
+    /** The t that is this far along the curve, given the distance at evenly spaced t. */
+    private static double tAt(double[] distance, double target) {
+        int found = Arrays.binarySearch(distance, target);
+        int after = Math.max(1, found < 0 ? -found - 1 : found);
+        double step = distance[after] - distance[after - 1];
+        double intoStep = step > 0 ? (target - distance[after - 1]) / step : 0;
+        return (after - 1 + intoStep) / (distance.length - 1);
+    }
+
+    /** Distance along the curve at evenly spaced t, with enough steps that it is even between them. */
     private static double[] distances(Curve curve) {
         double[] coarse = distances(curve, 32);
         while (true) {
             double[] fine = distances(curve, 2 * (coarse.length - 1));
-            double length = fine[fine.length - 1];
-            if (!(length - coarse[coarse.length - 1] > 1e-4 * length) || fine.length > 8192) return fine;
+            double error = 0;
+            for (int i = 1; i < coarse.length; i++) {
+                error = Math.max(error, Math.abs(fine[2 * i - 1] - (coarse[i - 1] + coarse[i]) / 2));
+            }
+            if (!(error > SAMPLING_ERROR) || fine.length > 8192) return fine;
             coarse = fine;
         }
     }
@@ -207,9 +228,9 @@ public final class Path {
         return to.position().minus(from.position()).angle();
     }
 
-    /** True for a turn of more than 90 degrees. A square corner is not a reversal, rounding error included. */
+    /** True for a turn of more than 90 degrees. The margin is for square corners, whose directions are not exact. */
     private static boolean reverses(double directionIn, double directionOut) {
-        return Math.cos(directionOut - directionIn) < -1e-6;
+        return Math.cos(directionOut - directionIn) < -0.01;
     }
 
     private static Pose2d lerp(Pose2d from, Pose2d to, double t) {

@@ -3,6 +3,7 @@ package io.github.kleongf.cubelib.drive;
 import io.github.kleongf.cubelib.path.Heading;
 import io.github.kleongf.cubelib.path.Path;
 import io.github.kleongf.cubelib.path.Pose2d;
+import io.github.kleongf.cubelib.path.Vector2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,7 +25,14 @@ final class Profile {
             }
             // Within a leg, a segment's first pose repeats the last pose of the one before it.
             for (int i = poses.isEmpty() ? 0 : 1; i < segment.poses.size(); i++) {
-                poses.add(segment.poses.get(i));
+                Pose2d pose = segment.poses.get(i);
+                int last = poses.size() - 1;
+                if (last >= 0 && pose.distanceTo(poses.get(last)) < 1e-6) {
+                    // A loop shorter than the sample spacing. Speed needs some distance between points.
+                    poses.set(last, pose);
+                    continue;
+                }
+                poses.add(pose);
                 segments.add(segment.index);
             }
         }
@@ -82,15 +90,17 @@ final class Profile {
         return Arrays.asList(points);
     }
 
-    /** 1 / radius of the circle through a pose and its neighbors, positive when it bends left. */
+    /** 1 / turn radius around a pose, positive when the path bends left. Large where it doubles back. */
     private static double curvature(List<Pose2d> poses, int i) {
         if (poses.size() < 3) return 0;
         i = Math.max(1, Math.min(poses.size() - 2, i));
         Pose2d a = poses.get(i - 1);
         Pose2d b = poses.get(i);
         Pose2d c = poses.get(i + 1);
-        double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        double sides = a.distanceTo(b) * b.distanceTo(c) * c.distanceTo(a);
-        return sides < 1e-9 ? 0 : 2 * cross / sides;
+        Vector2d in = b.position().minus(a.position());
+        Vector2d out = c.position().minus(b.position());
+        double turn = Math.atan2(in.x * out.y - in.y * out.x, in.x * out.x + in.y * out.y);
+        double length = (in.norm() + out.norm()) / 2;
+        return length < 1e-9 ? 0 : turn / length;
     }
 }

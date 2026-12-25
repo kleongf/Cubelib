@@ -35,20 +35,23 @@ public interface Curve {
     static Curve spline(double startDirection, Vector2d... points) {
         List<Vector2d> p = new ArrayList<>();
         for (Vector2d point : points) {
-            if (p.isEmpty() || point.distanceTo(p.get(p.size() - 1)) > 1e-6) p.add(point);
+            if (p.isEmpty() || !(point.distanceTo(p.get(p.size() - 1)) <= 1e-6)) p.add(point);
         }
         int spans = p.size() - 1;
         if (spans == 0) return t -> points[0];
 
-        // One made-up point past each end gives the end spans a direction to follow.
         Vector2d leaving = new Vector2d(Math.cos(startDirection), Math.sin(startDirection));
-        p.add(0, p.get(0).minus(leaving.times(p.get(0).distanceTo(p.get(1)))));
-        p.add(p.get(spans + 1).times(2).minus(p.get(spans)));
-
         Curve[] beziers = new Curve[spans];
         for (int i = 0; i < spans; i++) {
-            Vector2d a = p.get(i), b = p.get(i + 1), c = p.get(i + 2), d = p.get(i + 3);
-            beziers[i] = bezier(b, handle(a, b, c), handle(d, c, b), c);
+            Vector2d a = p.get(i);
+            Vector2d b = p.get(i + 1);
+            Vector2d leaveA = i == 0
+                    ? a.plus(leaving.times(a.distanceTo(b) / 3))
+                    : handle(p.get(i - 1), a, b);
+            Vector2d reachB = i == spans - 1
+                    ? b.plus(a.minus(b).times(1.0 / 3))
+                    : handle(p.get(i + 2), b, a);
+            beziers[i] = bezier(a, leaveA, reachB, b);
         }
         return t -> {
             int i = Math.min(spans - 1, (int) (t * spans));
