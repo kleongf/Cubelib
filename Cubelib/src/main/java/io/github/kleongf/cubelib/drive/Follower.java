@@ -15,8 +15,11 @@ import java.util.function.Consumer;
  * loop until {@link #isFinished}.
  *
  * <p>periodic() reads the sensors and stores everything the getters return, so all getters describe
- * the same moment and cost nothing to call. With no path to follow it still updates the robot's
- * motion but leaves the motors alone, so TeleOp can drive.
+ * the same moment and cost nothing to call. Before the first follow() or drive() it only updates the
+ * robot's motion and leaves the motors alone.
+ *
+ * <p>In TeleOp call {@link #drive} or {@link #driveFieldCentric} every loop instead of follow().
+ * {@link #lockX}, {@link #lockY} and {@link #lockHeading} take an axis away from the sticks.
  *
  * <p>Distances are in inches, angles in radians and times in seconds. {@link Pose2d} describes the
  * coordinates.
@@ -34,6 +37,8 @@ public final class Follower {
         STOPPED
     }
 
+    private enum Mode {OFF, PATH, STICKS}
+
     private static final double FIRST_LOOP_S = 0.02;
     private static final double MIN_LOOP_S = 0.001;
     private static final double MAX_CONTROL_STEP_S = 0.1;
@@ -47,12 +52,13 @@ public final class Follower {
     private final Clock clock;
     private final Kinematics kinematics;
     private final DriveFeedforward feedforward;
+    private final TeleOpDrive teleOp;
     private Consumer<Follower> onLoop = follower -> {};
 
+    private Mode mode = Mode.OFF;
     private Status status = Status.IDLE;
     private Path path;
     private PurePursuitController controller;
-    private boolean driving;
     private boolean holdEnd;
     private double timeoutSeconds;
     private double length;
@@ -64,6 +70,8 @@ public final class Follower {
     private ChassisSpeeds velocity = ChassisSpeeds.ZERO;
     private ChassisSpeeds acceleration = ChassisSpeeds.ZERO;
     private boolean velocityIsFresh;
+    private ChassisSpeeds targetVelocity = ChassisSpeeds.ZERO;
+    private ChassisSpeeds targetAcceleration = ChassisSpeeds.ZERO;
     private double[] wheelPowers = new double[4];
     private double batteryVolts;
     private double loopSeconds;
@@ -80,10 +88,11 @@ public final class Follower {
         this.clock = clock;
         kinematics = drivetrain.kinematics();
         feedforward = new DriveFeedforward(config, kinematics);
+        teleOp = new TeleOpDrive(config, feedforward);
         if (isFinite(localizer.pose())) pose = localizer.pose();
         follow(Path.from(pose), false);
         status = Status.IDLE;
-        driving = false;
+        mode = Mode.OFF;
     }
 
     /** Follows a path, then stops the motors. */
@@ -112,7 +121,7 @@ public final class Follower {
         startNanos = null;
         elapsedSeconds = 0;
         status = Status.FOLLOWING;
-        driving = true;
+        mode = Mode.PATH;
     }
 
     /** Drives to a pose in a straight line and stays there until stop(), however long it takes. */
@@ -120,11 +129,97 @@ public final class Follower {
         follow(Path.from(pose), true, Double.POSITIVE_INFINITY);
     }
 
-    /** Stops the motors and drops the path. */
+    /** Stops the motors and drops the path or the sticks. */
     public void stop() {
         if (status == Status.FOLLOWING) status = Status.STOPPED;
-        driving = false;
-        setPowers(new double[wheelPowers.length]);
+        mode = Mode.OFF;
+        stopMotors();
+    }
+
+    // TeleOp
+
+    /**
+     * Drives with the sticks, each from -1 to 1. Positive is forward, left and counterclockwise, as
+     * the robot sees it, so negate all three gamepad sticks. Full stick is full power.
+     *
+     * <p>periodic() sets the motors, and they keep going until the next call. The sticks take over
+     * from a path at once. To let a path finish first, call this only while {@link #isBusy} is false.
+     */
+    public void drive(double forward, double left, double turn) {
+        drive(new ChassisSpeeds(forward, left, turn), null);
+    }
+
+    /**
+     * The same, but forward and left are the driver's. driverHeading is the way the driver faces the
+     * field, in radians, such as 0 for one alliance and Math.PI for the other. If the localizer has
+     * no data this keeps using the last heading.
+     */
+    public void driveFieldCentric(double forward, double left, double turn, double driverHeading) {
+        drive(new ChassisSpeeds(forward, left, turn), driverHeading);
+    }
+
+    private void drive(ChassisSpeeds sticks, Double driverHeading) {
+        if (status == Status.FOLLOWING) status = Status.STOPPED;
+        if (mode != Mode.STICKS) teleOp.release();
+        mode = Mode.STICKS;
+        teleOp.setSticks(sticks, driverHeading);
+    }
+
+    /**
+     * While the sticks drive, the robot goes to this field x and stays on it, and the sticks only
+     * move it along y. It uses the config's gains and limits, and gets its power before the sticks
+     * do. The lock stays until unlockX().
+     */
+    public void lockX(double x) {
+        teleOp.x = x;
+    }
+
+    /** Like {@link #lockX}, for the field's y. */
+    public void lockY(double y) {
+        teleOp.y = y;
+    }
+
+    /** Like {@link #lockX}, for the heading. The robot turns the short way around. */
+    public void lockHeading(double radians) {
+        teleOp.heading = radians;
+    }
+
+    public void unlockX() {
+        teleOp.x = null;
+    }
+
+    public void unlockY() {
+        teleOp.y = null;
+    }
+
+    public void unlockHeading() {
+        teleOp.heading = null;
+    }
+
+    public void unlockAll() {
+        unlockX();
+        unlockY();
+        unlockHeading();
+    }
+
+    public boolean xLocked() {
+        return teleOp.x != null;
+    }
+
+    public boolean yLocked() {
+        return teleOp.y != null;
+    }
+
+    public boolean headingLocked() {
+        return teleOp.heading != null;
+    }
+
+    /** True while every locked axis is within the config's tolerance of its target. */
+    public boolean atLocks() {
+        return (teleOp.x == null || Math.abs(teleOp.x - pose.x) < config.positionTolerance)
+                && (teleOp.y == null || Math.abs(teleOp.y - pose.y) < config.positionTolerance)
+                && (teleOp.heading == null || Math.abs(Heading.turn(pose.heading, teleOp.heading))
+                        < Math.toRadians(config.headingToleranceDegrees));
     }
 
     /** Tells the localizer where the robot is. A pose that is not a number is ignored. */
@@ -150,7 +245,8 @@ public final class Follower {
         loopSeconds = dt;
 
         boolean measured = measure(dt);
-        if (driving) drive(now, dt, measured);
+        if (mode == Mode.PATH) followPath(now, dt, measured);
+        else if (mode == Mode.STICKS) followSticks(Math.min(dt, MAX_CONTROL_STEP_S), measured);
         onLoop.accept(this);
     }
 
@@ -183,7 +279,7 @@ public final class Follower {
         return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 
-    private void drive(long now, double dt, boolean measured) {
+    private void followPath(long now, double dt, boolean measured) {
         // The time before the path was not time to speed up in.
         double step = Math.min(dt, startNanos == null ? FIRST_LOOP_S : MAX_CONTROL_STEP_S);
         if (startNanos == null) startNanos = now;
@@ -199,18 +295,44 @@ public final class Follower {
             stop();
             return;
         }
-        if (!ready) {
-            setPowers(new double[wheelPowers.length]);
+        if (ready) move(controller.velocity, controller.acceleration, controller.velocity.minus(robotVelocity()));
+        else stopMotors();
+    }
+
+    private void followSticks(double dt, boolean measured) {
+        if (config.problem() != null) {
+            teleOp.release();
+            stopMotors();
             return;
         }
+        if (measured) teleOp.update(pose, velocity, batteryVolts, dt);
+        else teleOp.updateWithoutReading(pose, batteryVolts);
+        move(teleOp.velocity, teleOp.acceleration, teleOp.correction);
+    }
 
-        double[] volts = feedforward.wheelVolts(controller.velocity, controller.acceleration);
-        double[] wheelError = kinematics.toWheels(velocityError());
-        for (int i = 0; i < volts.length; i++) volts[i] += config.velocityKp * wheelError[i];
+    /** Sets the motors for a robot-frame motion, plus a push against the velocity it is off by. */
+    private void move(ChassisSpeeds velocity, ChassisSpeeds acceleration, ChassisSpeeds velocityError) {
+        targetVelocity = velocity;
+        targetAcceleration = acceleration;
+        double[] volts = feedforward.wheelVolts(velocity, acceleration);
+        double[] wheelError = kinematics.toWheels(velocityError);
+        for (int i = 0; i < volts.length; i++) {
+            volts[i] += config.velocityKp * wheelError[i];
+            if (!isFinite(volts[i])) {
+                stopMotors();
+                return;
+            }
+        }
         // A motor takes a power from -1 to 1, which is that share of the battery's volts.
         Kinematics.desaturate(volts, batteryVolts);
         for (int i = 0; i < volts.length; i++) volts[i] /= batteryVolts;
         setPowers(volts);
+    }
+
+    private void stopMotors() {
+        targetVelocity = ChassisSpeeds.ZERO;
+        targetAcceleration = ChassisSpeeds.ZERO;
+        setPowers(new double[wheelPowers.length]);
     }
 
     private void setPowers(double[] powers) {
@@ -239,7 +361,7 @@ public final class Follower {
 
     /** True while the robot has arrived and is holding the end pose. */
     public boolean isHolding() {
-        return driving && status == Status.ARRIVED;
+        return mode == Mode.PATH && status == Status.ARRIVED;
     }
 
     // Motion
@@ -297,7 +419,7 @@ public final class Follower {
 
     /** The robot-frame velocity the follower is asking for. */
     public ChassisSpeeds targetVelocity() {
-        return driving ? controller.velocity : ChassisSpeeds.ZERO;
+        return targetVelocity;
     }
 
     /** The speed the path plans where the robot is. The robot asks for less while it speeds up. */
@@ -307,7 +429,7 @@ public final class Follower {
 
     /** The robot-frame acceleration the follower is asking for. */
     public ChassisSpeeds targetAcceleration() {
-        return driving ? controller.acceleration : ChassisSpeeds.ZERO;
+        return targetAcceleration;
     }
 
     // Error
@@ -326,7 +448,7 @@ public final class Follower {
 
     /** Target minus measured velocity, in the robot frame. */
     public ChassisSpeeds velocityError() {
-        return targetVelocity().minus(robotVelocity());
+        return targetVelocity.minus(robotVelocity());
     }
 
     /** Straight-line distance to the end of the path. */
