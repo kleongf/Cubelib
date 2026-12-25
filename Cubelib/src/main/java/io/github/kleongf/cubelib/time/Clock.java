@@ -5,5 +5,5 @@ package io.github.kleongf.cubelib.time;
 public interface Clock {
     long nanoTime();
 
-    Clock SYSTEM = System::nanoTime;
+    Clock SYSTEM = () -> System.nanoTime();
 }

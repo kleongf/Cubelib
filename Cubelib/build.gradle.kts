@@ -39,6 +39,9 @@ group = "io.github.kleongf" // TODO: change this
 version = "1.0.0-beta.3" // TODO: change this
 
 dependencies {
+    val sdk = listOf("RobotCore", "Hardware").map { "org.firstinspires.ftc:$it:11.0.0" }
+    sdk.forEach { compileOnly(it) }
+    sdk.forEach { testImplementation(it) }
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -54,17 +57,18 @@ deployer {
         developer("Kevin Fong", "gevikfonn@gmail.com") // TODO: change this
     }
 
-    signing {
-        key = secret("MVN_GPG_KEY")
-        password = secret("MVN_GPG_PASSWORD")
-    }
-
     content {
         // Sources and javadoc jars come from AGP's publishing block above.
         androidComponents("release")
     }
 
+    localSpec()
+
     centralPortalSpec {
+        signing {
+            key = secret("MVN_GPG_KEY")
+            password = secret("MVN_GPG_PASSWORD")
+        }
         auth {
             user = secret("SONATYPE_USERNAME")
             password = secret("SONATYPE_PASSWORD")
