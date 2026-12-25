@@ -13,7 +13,7 @@ import io.github.kleongf.cubelib.path.Vector2d;
 /**
  * Step 4. Follows one path that uses every kind of part: straight waypoints with a rounded corner,
  * a Bezier curve that faces the way it drives, and a spline that faces a point. Start the robot at
- * (24, 24) facing +x, with room around it for the path (it reaches x 84, y 72).
+ * (24, 24) facing +x, with room around it for the path (its center reaches x 86, y 72).
  */
 @Autonomous(name = "4 Follower Demo", group = "Path Follower")
 public class FollowerDemo extends LinearOpMode {

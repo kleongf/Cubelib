@@ -51,13 +51,11 @@ public class FollowerConfig {
         check();
     }
 
-    /** Throws and names the first value the follower cannot drive with. */
     void check() {
         String problem = problem();
         if (problem != null) throw new IllegalArgumentException("FollowerConfig: " + problem);
     }
 
-    /** Names the first value the follower cannot drive with, or returns null. */
     String problem() {
         // Written as !(x > 0) because every comparison with NaN is false.
         if (!(kS >= 0)) return "kS must be 0 or more, but is " + kS;

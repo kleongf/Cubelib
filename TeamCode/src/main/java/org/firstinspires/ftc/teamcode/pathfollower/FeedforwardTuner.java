@@ -77,7 +77,6 @@ public class FeedforwardTuner extends LinearOpMode {
         }
     }
 
-    /** Runs one test and adds its samples to the fit. False if A was let go or the opmode ended, and then nothing is added. */
     private boolean runTest(FeedforwardFit fit, int kind) {
         double sign = kind % 2 == 0 ? 1 : -1;
         boolean ramp = kind < 2;

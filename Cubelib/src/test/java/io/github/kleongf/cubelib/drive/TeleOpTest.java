@@ -13,7 +13,6 @@ import io.github.kleongf.cubelib.path.Vector2d;
 
 import org.junit.Test;
 
-/** Driving with the sticks and with locked axes, on a simulated robot. */
 public class TeleOpTest {
     private static final double LEFT = Math.PI / 2;
 
@@ -24,7 +23,6 @@ public class TeleOpTest {
         for (int i = 0; i < count; i++) robot.step();
     }
 
-    /** Which way the robot moves along the field after half a second, as a unit vector and a turn. */
     private void assertMoves(double x, double y, double turn) {
         steps(25);
         ChassisSpeeds velocity = robot.fieldVelocity();
@@ -33,8 +31,6 @@ public class TeleOpTest {
         assertEquals("y", y, velocity.vy / speed, 0.05);
         assertEquals("turn", turn, Math.signum(velocity.omega), 0);
     }
-
-    // Sticks
 
     @Test
     public void robotCentricFollowsTheRobot() {
@@ -95,8 +91,6 @@ public class TeleOpTest {
         steps(1);
         assertArrayEquals(new double[4], follower.wheelPowers(), 0);
     }
-
-    // Locks
 
     @Test
     public void aLockedAxisDrivesToItsTargetWhileTheSticksDriveTheOther() {
@@ -179,8 +173,6 @@ public class TeleOpTest {
         assertArrayEquals(new double[4], follower.wheelPowers(), 0);
         assertEquals(0, robot.x, 0);
     }
-
-    // With paths and bad data
 
     @Test
     public void theLastCallBetweenAPathAndTheSticksWins() {

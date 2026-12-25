@@ -74,7 +74,7 @@ public abstract class SensorLocalizer implements Localizer {
         return pose;
     }
 
-    /** NaN after a tenth of a second without a good reading, which stops the follower's motors. */
+    /** NaN after a tenth of a second without a good reading. */
     @Override
     public final ChassisSpeeds fieldVelocity() {
         return clock.nanoTime() - lastNanos > LOST_NANOS ? UNKNOWN : velocity;

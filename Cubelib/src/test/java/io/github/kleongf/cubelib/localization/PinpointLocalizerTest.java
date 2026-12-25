@@ -17,7 +17,6 @@ import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** Runs the SDK's own driver on made-up I2C bytes. */
 public class PinpointLocalizerTest {
     private static final int READY = 1;
     private static final int CALIBRATING = 2;

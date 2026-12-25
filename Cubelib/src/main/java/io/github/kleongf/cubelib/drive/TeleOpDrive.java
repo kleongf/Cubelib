@@ -28,7 +28,6 @@ final class TeleOpDrive {
     /** The field velocity last asked for on the locked axes, or null to start from the robot's own. */
     private ChassisSpeeds command;
 
-    // Results of the last update, in the robot frame.
     ChassisSpeeds velocity = ChassisSpeeds.ZERO;
     ChassisSpeeds acceleration = ChassisSpeeds.ZERO;
     /** How far the locked axes are off their velocity. The sticks get no correction. */
@@ -67,7 +66,6 @@ final class TeleOpDrive {
         velocity = locked.plus(free.times(share));
     }
 
-    /** Drives the free axes when there is no reading. The locked ones stand still. */
     void updateWithoutReading(Pose2d lastPose, double volts) {
         release();
         velocity = lockedOr(ChassisSpeeds.ZERO, fromSticks(lastPose, volts)).fieldToRobot(lastPose.heading);
@@ -75,7 +73,6 @@ final class TeleOpDrive {
         correction = ChassisSpeeds.ZERO;
     }
 
-    /** The field velocity the sticks ask for, with a full stick at the speed of full power. */
     private ChassisSpeeds fromSticks(Pose2d pose, double volts) {
         ChassisSpeeds robot = driverHeading == null ? sticks : sticks.fieldToRobot(pose.heading - driverHeading);
         return new ChassisSpeeds(
@@ -84,7 +81,6 @@ final class TeleOpDrive {
                 robot.omega * feedforward.topSpeed(TURN, volts)).robotToField(pose.heading);
     }
 
-    /** The locked axes of one motion, with the free axes of another. */
     private ChassisSpeeds lockedOr(ChassisSpeeds locked, ChassisSpeeds free) {
         return new ChassisSpeeds(
                 x == null ? free.vx : locked.vx,
@@ -92,7 +88,6 @@ final class TeleOpDrive {
                 heading == null ? free.omega : locked.omega);
     }
 
-    /** The next speed toward a target, within a top speed and an acceleration. */
     private static double ramp(double last, double error, double kP, double maxSpeed, double maxAccel, double dt) {
         double wanted = MathUtil.clamp(DriveFeedforward.approachSpeed(error, kP, maxAccel), -maxSpeed, maxSpeed);
         return MathUtil.clamp(wanted, last - maxAccel * dt, last + maxAccel * dt);

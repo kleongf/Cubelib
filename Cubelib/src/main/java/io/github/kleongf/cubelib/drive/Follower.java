@@ -43,7 +43,7 @@ public final class Follower {
     private static final double MIN_LOOP_S = 0.001;
     private static final double MAX_CONTROL_STEP_S = 0.1;
     private static final double ACCELERATION_FILTER_S = 0.1;
-    /** The Control Hub shuts down before the battery drops this low. */
+    /** A lower reading is a failed one, because no battery that low could still drive the robot. */
     private static final double LOWEST_REAL_VOLTS = 6;
 
     private final Localizer localizer;
@@ -62,7 +62,6 @@ public final class Follower {
     private boolean holdEnd;
     private double timeoutSeconds;
     private double length;
-    /** Null until the first periodic() after follow(). */
     private Long startNanos;
     private Long lastNanos;
 
@@ -135,8 +134,6 @@ public final class Follower {
         mode = Mode.OFF;
         stopMotors();
     }
-
-    // TeleOp
 
     /**
      * Drives with the sticks, each from -1 to 1. Positive is forward, left and counterclockwise, as
@@ -310,7 +307,6 @@ public final class Follower {
         move(teleOp.velocity, teleOp.acceleration, teleOp.correction);
     }
 
-    /** Sets the motors for a robot-frame motion, plus a push against the velocity it is off by. */
     private void move(ChassisSpeeds velocity, ChassisSpeeds acceleration, ChassisSpeeds velocityError) {
         targetVelocity = velocity;
         targetAcceleration = acceleration;
@@ -340,8 +336,6 @@ public final class Follower {
         drivetrain.setPowers(powers);
     }
 
-    // Status
-
     public Status status() {
         return status;
     }
@@ -363,8 +357,6 @@ public final class Follower {
     public boolean isHolding() {
         return mode == Mode.PATH && status == Status.ARRIVED;
     }
-
-    // Motion
 
     public Pose2d pose() {
         return pose;
@@ -405,8 +397,6 @@ public final class Follower {
         return acceleration.omega;
     }
 
-    // Target
-
     /** The point of the path the robot is at. */
     public Pose2d closestPose() {
         return controller.closest.pose;
@@ -432,8 +422,6 @@ public final class Follower {
         return targetAcceleration;
     }
 
-    // Error
-
     /** How far the robot is to the left of the path. Negative is to the right. */
     public double crossTrackError() {
         PathPoint closest = controller.closest;
@@ -455,8 +443,6 @@ public final class Follower {
     public double distanceToEnd() {
         return pose.distanceTo(path.end());
     }
-
-    // Progress
 
     /** The path being followed, or the last one. */
     public Path path() {
@@ -492,8 +478,6 @@ public final class Follower {
     public double elapsedSeconds() {
         return elapsedSeconds;
     }
-
-    // Hardware
 
     /** The last powers the follower set, in the order of the drivetrain's kinematics. */
     public double[] wheelPowers() {
