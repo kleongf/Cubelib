@@ -165,20 +165,20 @@ public final class Follower {
     /**
      * While the sticks drive, the robot goes to this field x and stays on it, and the sticks only
      * move it along y. It uses the config's gains and limits, and gets its power before the sticks
-     * do. The lock stays until unlockX().
+     * do. The lock stays until unlockX(). A target that is not a number is ignored.
      */
     public void lockX(double x) {
-        teleOp.x = x;
+        if (isFinite(x)) teleOp.x = x;
     }
 
     /** Like {@link #lockX}, for the field's y. */
     public void lockY(double y) {
-        teleOp.y = y;
+        if (isFinite(y)) teleOp.y = y;
     }
 
     /** Like {@link #lockX}, for the heading. The robot turns the short way around. */
     public void lockHeading(double radians) {
-        teleOp.heading = radians;
+        if (isFinite(radians)) teleOp.heading = radians;
     }
 
     public void unlockX() {
@@ -211,7 +211,10 @@ public final class Follower {
         return teleOp.heading != null;
     }
 
-    /** True while every locked axis is within the config's tolerance of its target. */
+    /**
+     * True while every locked axis is within the config's tolerance of its target. The robot may
+     * still be moving through it, so check {@link #speed} too if it has to stand still.
+     */
     public boolean atLocks() {
         return (teleOp.x == null || Math.abs(teleOp.x - pose.x) < config.positionTolerance)
                 && (teleOp.y == null || Math.abs(teleOp.y - pose.y) < config.positionTolerance)
@@ -223,12 +226,14 @@ public final class Follower {
     public void setPose(Pose2d pose) {
         if (!isFinite(pose)) return;
         localizer.setPose(pose);
+        controller.rotate(pose.heading - this.pose.heading);
+        teleOp.rotate(pose.heading - this.pose.heading);
         this.pose = pose;
         acceleration = ChassisSpeeds.ZERO;
         velocityIsFresh = false;
     }
 
-    /** Runs at the end of every periodic(), for example to log or draw the follower's state. */
+    /** Runs at the end of every periodic(), for example to log or draw. A new action replaces the last one. */
     public void onLoop(Consumer<Follower> action) {
         onLoop = Objects.requireNonNull(action, "action");
     }
@@ -429,9 +434,10 @@ public final class Follower {
                 .fieldToRobot(closest.direction).vy;
     }
 
-    /** How far the robot still has to turn, counterclockwise positive. */
+    /** How far the robot still has to turn to the path's heading or a locked one, counterclockwise positive. */
     public double headingError() {
-        return Heading.turn(pose.heading, controller.targetHeading);
+        boolean locked = mode == Mode.STICKS && headingLocked();
+        return Heading.turn(pose.heading, locked ? teleOp.heading : controller.targetHeading);
     }
 
     /** Target minus measured velocity, in the robot frame. */

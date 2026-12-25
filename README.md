@@ -80,7 +80,7 @@ Each sample is an OpMode in the group "Path Follower". Do not skip ahead. A wron
 
 1. **1 Drivetrain Check.** Put the robot on blocks. Hold X, Y, A or B to spin one wheel at low power. The wheel named on screen should move, and it should turn forward. Stopping is automatic when you let go.
 2. **2 Localizer Check.** The motors stay off. Push the robot by hand. At heading 0, pushing forward raises x, pushing left raises y, and turning counterclockwise raises heading. Fix this before you go on, because everything after it trusts these signs.
-3. **3 Feedforward Tuner.** Clear about 4 feet in front of the robot. Hold A for each of four tests. It prints your `FollowerConfig` numbers. Paste them into `Constants`. Letting go of A stops the robot at once.
+3. **3 Feedforward Tuner.** Clear 8 feet in front of the robot. Each test drives up to 47 inches and then needs room to stop. Hold A for each of four tests. It prints your `FollowerConfig` numbers. Paste them into `Constants`. Letting go of A stops the robot at once.
 4. **4 Follower Demo.** Start the robot at (24, 24) facing +x, with space around it. It follows a path with a corner, a curve and a spline, then shows `ARRIVED` or `TIMED_OUT`.
 5. **5 TeleOp Demo.** Drive with the sticks. A, X and Y lock the heading, x or y. Hold B to drive back to the start.
 
@@ -176,9 +176,11 @@ A lock takes one axis away from the sticks and holds it on a target. The sticks 
 | `lockY(y)` | Goes to this field y and stays there. The sticks move it along x. |
 | `lockHeading(radians)` | Turns to this heading and keeps it. The sticks move it. |
 
-- Call a lock again with a new target at any time, for example to keep facing a goal while you drive.
+- Call a lock again with a new target at any time.
+- A heading lock turns to a target and stops there, so it lags behind a target that keeps moving. If you use it to face a goal while you drive, slow down before you count on the aim.
+- Only the locked axes are corrected. When the robot drives at an angle to a locked axis, it can drift along the free one. Lock both x and y to stay on a point.
 - A lock stays until you call `unlockX()`, `unlockY()`, `unlockHeading()` or `unlockAll()`.
-- `xLocked()`, `yLocked()` and `headingLocked()` tell you which locks are on. `atLocks()` is true while every lock is within the config's tolerance.
+- `xLocked()`, `yLocked()` and `headingLocked()` tell you which locks are on. `atLocks()` is true while every lock is within the config's tolerance, even if the robot is still moving.
 - A lock uses the same gains and limits as a path. If the motors run out of power, the locks come first.
 - If the localizer stops giving data, the sticks still work and the locked axes stop.
 

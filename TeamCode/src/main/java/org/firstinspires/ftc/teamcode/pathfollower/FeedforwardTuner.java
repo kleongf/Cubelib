@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.pathfollower;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import io.github.kleongf.cubelib.drive.ChassisSpeeds;
 import io.github.kleongf.cubelib.drive.FeedforwardFit;
 import io.github.kleongf.cubelib.drive.Mecanum;
 import io.github.kleongf.cubelib.localization.Localizer;
@@ -17,9 +18,9 @@ import java.util.Locale;
  * order: a slow voltage ramp forward and back, then a voltage step forward and back.
  *
  * HOLD A to run a test. Letting go stops the robot and throws that test away. A test also stops
- * by itself after MAX_DISTANCE_INCHES or MAX_SECONDS. Leave at least MAX_DISTANCE_INCHES plus
- * stopping room in front of the robot. Each backward test brings it back near where the forward
- * test started.
+ * by itself after MAX_DISTANCE_INCHES or MAX_SECONDS, or when the localizer has no data. Clear 8
+ * feet in front of the robot, because it needs room to stop. Each backward test brings it back near
+ * where the forward test started.
  */
 @TeleOp(name = "3 Feedforward Tuner", group = "Path Follower")
 public class FeedforwardTuner extends LinearOpMode {
@@ -56,6 +57,7 @@ public class FeedforwardTuner extends LinearOpMode {
                 localizer.update();
                 telemetry.addLine("Next: " + TEST_NAMES[test] + " (" + (test + 1) + " of " + TEST_NAMES.length + ")");
                 telemetry.addLine("Hold A to run it. Let go to stop.");
+                if (!hasData()) telemetry.addLine("The localizer has no data. Go back to 2 Localizer Check.");
                 telemetry.update();
 
                 if (gamepad1.a) {
@@ -89,6 +91,7 @@ public class FeedforwardTuner extends LinearOpMode {
             localizer.update();
             double seconds = (System.nanoTime() - startNanos) * 1e-9;
             double volts = ramp ? RAMP_VOLTS_PER_S * seconds : STEP_VOLTS;
+            if (!hasData()) return false;
             Pose2d pose = localizer.pose();
             double distance = pose.distanceTo(start);
             if (seconds > MAX_SECONDS || volts > MAX_VOLTS || distance > MAX_DISTANCE_INCHES) {
@@ -107,6 +110,13 @@ public class FeedforwardTuner extends LinearOpMode {
             telemetry.update();
         }
         return false;
+    }
+
+    /** Without data the distance never grows, so nothing would stop the robot at MAX_DISTANCE_INCHES. */
+    private boolean hasData() {
+        Pose2d pose = localizer.pose();
+        ChassisSpeeds velocity = localizer.fieldVelocity();
+        return !Double.isNaN(pose.x + pose.y + pose.heading + velocity.vx + velocity.vy);
     }
 
     private static boolean record(FeedforwardFit fit, List<double[]> samples, boolean ramp) {

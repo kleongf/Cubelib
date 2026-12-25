@@ -158,6 +158,53 @@ public class TeleOpTest {
     }
 
     @Test
+    public void lockingXAndYTogetherKeepsToTheLimitsOfOnePath() {
+        FollowerConfig config = SimRobot.config();
+        config.maxSpeed = 20;
+        config.maxAccel = 60;
+        SimRobot robot = new SimRobot(config);
+        robot.follower.lockX(60);
+        robot.follower.lockY(60);
+        robot.follower.drive(0, 0, 0);
+        for (int i = 0; i < 300; i++) {
+            robot.step();
+            assertTrue("speed " + robot.follower.speed(), robot.follower.speed() < 21);
+            assertTrue(robot.follower.targetAcceleration().speed() < 60.001);
+        }
+        assertTrue(robot.follower.atLocks());
+    }
+
+    @Test
+    public void correctingTheHeadingWhileALockDrivesDoesNotShoveTheRobot() {
+        follower.lockX(400);
+        follower.drive(0, 0, 0);
+        steps(100);
+        robot.hardestPush = 0;
+        follower.setPose(new Pose2d(robot.x, robot.y, Math.PI));
+        steps(10);
+        assertTrue("maxAccel 170, pushed for " + robot.hardestPush, robot.hardestPush < 340);
+    }
+
+    @Test
+    public void aLockTargetThatIsNotANumberKeepsTheLastOne() {
+        follower.lockHeading(1);
+        follower.lockHeading(Double.NaN);
+        follower.lockX(Double.POSITIVE_INFINITY);
+        follower.drive(0, 0, 0);
+        assertFalse(follower.xLocked());
+        steps(100);
+        assertEquals(1, robot.heading, Math.toRadians(2));
+    }
+
+    @Test
+    public void headingErrorIsToTheLockedHeading() {
+        follower.lockHeading(1);
+        follower.drive(0, 0, 0);
+        steps(1);
+        assertEquals(1, follower.headingError(), 0.01);
+    }
+
+    @Test
     public void unlockingGivesTheAxisBackToTheSticks() {
         follower.lockX(10);
         follower.lockY(0);

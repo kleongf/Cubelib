@@ -18,7 +18,10 @@ public class FollowerConfig {
     public double lookahead = 6;
     /** Fastest the robot drives along a path. The motors may limit it to less. */
     public double maxSpeed = 60;
-    /** Grip limit: the most the wheels may accelerate, brake or corner. Raise it until they slip. */
+    /**
+     * Grip limit: the most the wheels may accelerate, brake or corner. Raise it until they slip. On
+     * a path the robot also stops turning within it, but starts a turn as fast as the motors can.
+     */
     public double maxAccel = 60;
 
     /**
@@ -63,9 +66,9 @@ public class FollowerConfig {
         if (!(speedFraction <= 1)) return "speedFraction must be 1 or less, but is " + speedFraction;
         if (!(nominalVolts > kS)) return "nominalVolts must be more than kS, but is " + nominalVolts;
         String[] names = {"kV", "kA", "lookahead", "maxSpeed", "maxAccel", "positionTolerance",
-                "headingToleranceDegrees", "positionKp", "headingKp", "speedFraction", "frictionFadeSpeed"};
+                "headingToleranceDegrees", "timeoutSeconds", "positionKp", "headingKp", "speedFraction", "frictionFadeSpeed"};
         double[] values = {kV, kA, lookahead, maxSpeed, maxAccel, positionTolerance,
-                headingToleranceDegrees, positionKp, headingKp, speedFraction, frictionFadeSpeed};
+                headingToleranceDegrees, timeoutSeconds, positionKp, headingKp, speedFraction, frictionFadeSpeed};
         for (int i = 0; i < values.length; i++) {
             if (!(values[i] > 0)) return names[i] + " must be more than 0, but is " + values[i];
         }
