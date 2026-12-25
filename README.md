@@ -178,7 +178,8 @@ A lock takes one axis away from the sticks and holds it on a target. The sticks 
 
 - Call a lock again with a new target at any time.
 - A heading lock turns to a target and stops there, so it lags behind a target that keeps moving. If you use it to face a goal while you drive, slow down before you count on the aim.
-- Only the locked axes are corrected. When the robot drives at an angle to a locked axis, it can drift along the free one. Lock both x and y to stay on a point.
+- Only the locked axes are corrected. A robot that is turned to an angle such as 45 degrees can drift along the free axis while it drives to the lock. Lock both x and y to go to a point.
+- With x and y both locked, the robot drives straight to the point, and both share one speed limit. An axis that is already on its target is then held less firmly until the other one arrives.
 - A lock stays until you call `unlockX()`, `unlockY()`, `unlockHeading()` or `unlockAll()`.
 - `xLocked()`, `yLocked()` and `headingLocked()` tell you which locks are on. `atLocks()` is true while every lock is within the config's tolerance, even if the robot is still moving.
 - A lock uses the same gains and limits as a path. If the motors run out of power, the locks come first.
