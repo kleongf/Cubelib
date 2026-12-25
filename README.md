@@ -9,7 +9,7 @@ An Android/Java utility library created by FTC Team 23641 Cuberobot. Cubelib col
 - a command scheduler: `Robot`, `Subsystem`, and `Command`, where a command owns the subsystems it requires
 - math helpers, lookup tables, unit conversions, matrix operations, and footprint geometry
 - field helpers: `Alliance` and a per-season `Flipper` for mirroring poses between alliances
-- a path follower: build a `Path` from waypoints, Bezier curves and splines, give each part its own heading rule, and drive it with `Follower` on a mecanum drivetrain with any localizer (`Mecanum`, `Follower`, `PinpointLocalizer`, `DeadWheelLocalizer`, `OctoQuadLocalizer`). See the quickstart below.
+- a path follower: build a `Path` from waypoints, Bezier curves and splines, give each part its own heading rule, and drive it with `Follower` on a mecanum drivetrain with any localizer. The same `Follower` drives in TeleOp and can lock x, y or the heading (`Mecanum`, `Follower`, `PinpointLocalizer`, `DeadWheelLocalizer`, `OctoQuadLocalizer`). See the quickstart below.
 
 The library package is `io.github.kleongf.cubelib`. It targets Java 8 and Android API 24+. It brings no dependencies of its own. The path follower's hardware classes (`Mecanum`, the localizers) use the FTC SDK your app already has, and are built against SDK 11.0.0. Everything else needs no SDK.
 
@@ -82,6 +82,7 @@ Each sample is an OpMode in the group "Path Follower". Do not skip ahead. A wron
 2. **2 Localizer Check.** The motors stay off. Push the robot by hand. At heading 0, pushing forward raises x, pushing left raises y, and turning counterclockwise raises heading. Fix this before you go on, because everything after it trusts these signs.
 3. **3 Feedforward Tuner.** Clear about 4 feet in front of the robot. Hold A for each of four tests. It prints your `FollowerConfig` numbers. Paste them into `Constants`. Letting go of A stops the robot at once.
 4. **4 Follower Demo.** Start the robot at (24, 24) facing +x, with space around it. It follows a path with a corner, a curve and a spline, then shows `ARRIVED` or `TIMED_OUT`.
+5. **5 TeleOp Demo.** Drive with the sticks. A, X and Y lock the heading, x or y. Hold B to drive back to the start.
 
 ### 4. Coordinates
 
@@ -123,7 +124,7 @@ A path is a list of parts. Each part is a curve plus a rule for where the robot 
 | `lineTo(heading, end)` | A straight line. |
 | `bezierTo(heading, points...)` | A Bezier curve. The last point is the end. The others pull the curve. |
 | `splineTo(heading, points...)` | A smooth curve through every point. |
-| `turnTo(heading)` | No movement. Turns in place. |
+| `turnTo(radians)` | No movement. Turns in place. |
 | `then(curve, heading)` | Any `Curve` you write. It takes a `t` from 0 to 1 and gives a point. |
 
 | Heading rule | The robot faces |
@@ -146,7 +147,7 @@ A part must start where the last one ended. A `Path` never changes, so you can k
 | `FOLLOWING` | On the way. | yes | no |
 | `ARRIVED` | Reached the end pose. | no | yes |
 | `TIMED_OUT` | Ran out of time. The motors are stopped. | no | yes |
-| `STOPPED` | `stop()` was called before the end. | no | yes |
+| `STOPPED` | `stop()` was called, or the sticks took over, before the end. | no | yes |
 
 Check `status() == Follower.Status.ARRIVED` when it matters that the robot got there. A timeout ends the wait too, so `isFinished()` alone cannot tell success from failure. The timeout is 15 seconds. Change it in `FollowerConfig.timeoutSeconds` or pass your own: `follow(path, holdEnd, seconds)`.
 
@@ -154,7 +155,41 @@ Arrived means the robot is within `positionTolerance` and `headingToleranceDegre
 
 Other getters, such as `completion()`, `crossTrackError()` and `headingError()`, describe the robot as of the last `periodic()`. They work with no path too, so TeleOp can read them.
 
-### 7. Localizers
+### 7. Drive in TeleOp
+
+Pass the sticks to the follower in every loop, then call `periodic()`:
+
+```java
+follower.drive(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x);
+follower.periodic();
+```
+
+The three values go from -1 to 1. Positive is forward, left and counterclockwise. The gamepad has the opposite signs, so negate all three. Full stick is full power, without the speed limits of a path.
+
+`driveFieldCentric(forward, left, turn, driverHeading)` moves the robot the way the driver faces, however the robot is turned. `driverHeading` is the way the driver faces the field, in radians. It is `0` for a driver who looks along +x and `Math.PI` for one who looks along -x.
+
+A lock takes one axis away from the sticks and holds it on a target. The sticks keep the other axes:
+
+| Call | The robot |
+|---|---|
+| `lockX(x)` | Goes to this field x and stays there. The sticks move it along y. |
+| `lockY(y)` | Goes to this field y and stays there. The sticks move it along x. |
+| `lockHeading(radians)` | Turns to this heading and keeps it. The sticks move it. |
+
+- Call a lock again with a new target at any time, for example to keep facing a goal while you drive.
+- A lock stays until you call `unlockX()`, `unlockY()`, `unlockHeading()` or `unlockAll()`.
+- `xLocked()`, `yLocked()` and `headingLocked()` tell you which locks are on. `atLocks()` is true while every lock is within the config's tolerance.
+- A lock uses the same gains and limits as a path. If the motors run out of power, the locks come first.
+- If the localizer stops giving data, the sticks still work and the locked axes stop.
+
+Between a path and the sticks, the last call wins. To let a path finish first, leave the sticks alone until it does:
+
+```java
+if (!follower.isBusy()) follower.drive(forward, left, turn);
+follower.periodic();
+```
+
+### 8. Localizers
 
 `Constants.localizer()` builds yours. Pick one.
 
@@ -166,10 +201,10 @@ new DeadWheelLocalizer(
         Wheel.forward(5.2, Encoder.of(hardwareMap, "leftOdo", TICKS_PER_INCH)),
         Wheel.forward(-5.2, Encoder.of(hardwareMap, "rightOdo", TICKS_PER_INCH)),
         Wheel.strafe(-4, Encoder.of(hardwareMap, "backOdo", TICKS_PER_INCH)))
-        .withImu(() -> imuHeadingRadians);
+        .withImu(imu); // an IMU you have initialized, or any () -> headingInRadians
 ```
 
-  `Encoder.of` undoes a motor's direction, so changing a drive direction does not flip your odometry.
+  With two wheels the IMU is required. `Encoder.of` undoes a motor's direction, so changing a drive direction does not flip your odometry.
 - **`OctoQuadLocalizer`** wraps the SDK's `OctoQuad`.
 - Your own: implement `Localizer`. It needs `update()`, `pose()`, `fieldVelocity()` and `setPose()`.
 

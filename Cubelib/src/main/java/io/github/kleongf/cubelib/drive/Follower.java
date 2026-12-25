@@ -33,7 +33,7 @@ public final class Follower {
         ARRIVED,
         /** Ran out of time before arriving. The motors are stopped. */
         TIMED_OUT,
-        /** stop() was called before arriving. */
+        /** stop() was called, or the sticks took over, before arriving. */
         STOPPED
     }
 
