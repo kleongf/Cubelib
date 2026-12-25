@@ -1,11 +1,13 @@
 package io.github.kleongf.cubelib.drive;
 
 import io.github.kleongf.cubelib.localization.Localizer;
+import io.github.kleongf.cubelib.path.Heading;
 import io.github.kleongf.cubelib.path.Path;
 import io.github.kleongf.cubelib.path.Pose2d;
 import io.github.kleongf.cubelib.time.Clock;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -36,6 +38,8 @@ public final class Follower {
     private static final double MIN_LOOP_S = 0.001;
     private static final double MAX_CONTROL_STEP_S = 0.1;
     private static final double ACCELERATION_FILTER_S = 0.1;
+    /** The Control Hub shuts down before the battery drops this low. */
+    private static final double LOWEST_REAL_VOLTS = 6;
 
     private final Localizer localizer;
     private final Drivetrain drivetrain;
@@ -52,10 +56,11 @@ public final class Follower {
     private boolean holdEnd;
     private double timeoutSeconds;
     private double length;
-    private long startNanos;
+    /** Null until the first periodic() after follow(). */
+    private Long startNanos;
     private Long lastNanos;
 
-    private Pose2d pose;
+    private Pose2d pose = new Pose2d(0, 0, 0);
     private ChassisSpeeds velocity = ChassisSpeeds.ZERO;
     private ChassisSpeeds acceleration = ChassisSpeeds.ZERO;
     private boolean velocityIsFresh;
@@ -75,7 +80,7 @@ public final class Follower {
         this.clock = clock;
         kinematics = drivetrain.kinematics();
         feedforward = new DriveFeedforward(config, kinematics);
-        pose = localizer.pose();
+        if (isFinite(localizer.pose())) pose = localizer.pose();
         follow(Path.from(pose), false);
         status = Status.IDLE;
         driving = false;
@@ -91,14 +96,20 @@ public final class Follower {
         follow(path, holdEnd, config.timeoutSeconds);
     }
 
+    /**
+     * The time starts at the first periodic(), so a path may be set during init. It throws if the
+     * config has a value it cannot drive with.
+     */
     public void follow(Path path, boolean holdEnd, double timeoutSeconds) {
+        Objects.requireNonNull(path, "path");
+        config.check();
         this.path = path;
         this.holdEnd = holdEnd;
         this.timeoutSeconds = timeoutSeconds;
         List<List<PathPoint>> legs = Profile.legs(path, config, feedforward);
         length = Profile.endOf(legs);
         controller = new PurePursuitController(legs, config, feedforward);
-        startNanos = clock.nanoTime();
+        startNanos = null;
         elapsedSeconds = 0;
         status = Status.FOLLOWING;
         driving = true;
@@ -116,8 +127,9 @@ public final class Follower {
         setPowers(new double[wheelPowers.length]);
     }
 
-    /** Tells the localizer where the robot is. */
+    /** Tells the localizer where the robot is. A pose that is not a number is ignored. */
     public void setPose(Pose2d pose) {
+        if (!isFinite(pose)) return;
         localizer.setPose(pose);
         this.pose = pose;
         acceleration = ChassisSpeeds.ZERO;
@@ -126,7 +138,7 @@ public final class Follower {
 
     /** Runs at the end of every periodic(), for example to log or draw the follower's state. */
     public void onLoop(Consumer<Follower> action) {
-        onLoop = action;
+        onLoop = Objects.requireNonNull(action, "action");
     }
 
     /** Call once per loop. A second call within a millisecond does nothing. */
@@ -138,20 +150,18 @@ public final class Follower {
         loopSeconds = dt;
 
         boolean measured = measure(dt);
-        // The time before follow() was not time to speed up in.
-        double maxStep = elapsedSeconds == 0 ? FIRST_LOOP_S : MAX_CONTROL_STEP_S;
-        if (driving) drive(now, Math.min(dt, maxStep), measured);
+        if (driving) drive(now, dt, measured);
         onLoop.accept(this);
     }
 
     /** Returns false, and keeps the last good state, when the localizer's reading is not a number. */
     private boolean measure(double dt) {
         localizer.update();
-        batteryVolts = drivetrain.batteryVolts();
+        double volts = drivetrain.batteryVolts();
+        batteryVolts = volts >= LOWEST_REAL_VOLTS ? volts : config.nominalVolts;
         Pose2d newPose = localizer.pose();
         ChassisSpeeds newVelocity = localizer.fieldVelocity();
-        double sum = newPose.x + newPose.y + newPose.heading + newVelocity.vx + newVelocity.vy + newVelocity.omega;
-        if (Double.isNaN(sum) || Double.isInfinite(sum)) {
+        if (!isFinite(newPose) || !isFinite(newVelocity.vx + newVelocity.vy + newVelocity.omega)) {
             velocityIsFresh = false;
             return false;
         }
@@ -165,8 +175,21 @@ public final class Follower {
         return true;
     }
 
+    private static boolean isFinite(Pose2d pose) {
+        return isFinite(pose.x + pose.y + pose.heading);
+    }
+
+    private static boolean isFinite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
+    }
+
     private void drive(long now, double dt, boolean measured) {
-        controller.update(pose, velocity, dt);
+        // The time before the path was not time to speed up in.
+        double step = Math.min(dt, startNanos == null ? FIRST_LOOP_S : MAX_CONTROL_STEP_S);
+        if (startNanos == null) startNanos = now;
+        boolean ready = measured && config.problem() == null;
+        if (ready) controller.update(pose, velocity, step);
+        else controller.release();
         if (status == Status.FOLLOWING) {
             elapsedSeconds = (now - startNanos) * 1e-9;
             if (controller.arrived) status = Status.ARRIVED;
@@ -176,7 +199,7 @@ public final class Follower {
             stop();
             return;
         }
-        if (!measured) {
+        if (!ready) {
             setPowers(new double[wheelPowers.length]);
             return;
         }
@@ -298,7 +321,7 @@ public final class Follower {
 
     /** How far the robot still has to turn, counterclockwise positive. */
     public double headingError() {
-        return controller.headingError;
+        return Heading.turn(pose.heading, controller.targetHeading);
     }
 
     /** Target minus measured velocity, in the robot frame. */
@@ -343,7 +366,7 @@ public final class Follower {
         return length > 0 ? distanceDriven() / length : 0;
     }
 
-    /** Time since follow(). It stops counting when the path is finished. */
+    /** Time since the first periodic() of this path. It stops counting when the path is finished. */
     public double elapsedSeconds() {
         return elapsedSeconds;
     }

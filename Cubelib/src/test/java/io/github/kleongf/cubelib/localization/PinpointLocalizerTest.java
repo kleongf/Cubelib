@@ -1,6 +1,7 @@
 package io.github.kleongf.cubelib.localization;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.DeviceStatus;
@@ -26,7 +27,8 @@ public class PinpointLocalizerTest {
             I2cDeviceSynchSimple.class.getClassLoader(), new Class<?>[]{I2cDeviceSynchSimple.class},
             (proxy, method, args) -> method.getName().equals("read") ? registers : null);
     private final GoBildaPinpointDriver driver = new GoBildaPinpointDriver(i2c, true);
-    private final PinpointLocalizer localizer = new PinpointLocalizer(driver, new FakeClock());
+    private final FakeClock clock = new FakeClock();
+    private final PinpointLocalizer localizer = new PinpointLocalizer(driver, clock);
 
     private void read(int status, Pose2d inches, ChassisSpeeds inchesPerSecond) {
         registers = ByteBuffer.allocate(40).order(ByteOrder.LITTLE_ENDIAN)
@@ -71,6 +73,21 @@ public class PinpointLocalizerTest {
         assertVelocity(40, 0, 0);
         read(READY, new Pose2d(12, 0, 0), new ChassisSpeeds(40, 0, 0));
         assertPose(12, 0, 0);
+    }
+
+    @Test
+    public void anUnpluggedPinpointHasNoVelocityUntilItIsBack() {
+        read(READY, new Pose2d(10, 0, 0), new ChassisSpeeds(40, 0, 0));
+        registers = new byte[40];
+        clock.advanceMillis(90);
+        localizer.update();
+        assertVelocity(40, 0, 0);
+        clock.advanceMillis(20);
+        localizer.update();
+        assertTrue(Double.isNaN(localizer.fieldVelocity().vx));
+        read(READY, new Pose2d(12, 0, 0), new ChassisSpeeds(5, 0, 0));
+        assertPose(2, 0, 0);
+        assertVelocity(5, 0, 0);
     }
 
     @Test

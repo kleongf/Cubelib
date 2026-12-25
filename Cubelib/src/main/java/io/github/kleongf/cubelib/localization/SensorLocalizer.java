@@ -16,6 +16,8 @@ public abstract class SensorLocalizer implements Localizer {
     /** One step of q inches in the readings moves the velocity by at most q / SMOOTHING_S. */
     private static final double SMOOTHING_S = 0.015;
     private static final long PAUSED_NANOS = 500_000_000L;
+    private static final long LOST_NANOS = 100_000_000L;
+    private static final ChassisSpeeds UNKNOWN = new ChassisSpeeds(Double.NaN, Double.NaN, Double.NaN);
 
     private final Clock clock;
     private Pose2d pose = new Pose2d(0, 0, 0);
@@ -72,9 +74,10 @@ public abstract class SensorLocalizer implements Localizer {
         return pose;
     }
 
+    /** NaN after a tenth of a second without a good reading, which stops the follower's motors. */
     @Override
     public final ChassisSpeeds fieldVelocity() {
-        return velocity;
+        return clock.nanoTime() - lastNanos > LOST_NANOS ? UNKNOWN : velocity;
     }
 
     /**
