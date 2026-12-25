@@ -40,6 +40,8 @@ public interface Heading {
 
     /** The short way around from one heading to another. An exact half turn keeps the sign of to - from. */
     static double turn(double from, double to) {
-        return Math.IEEEremainder(to - from, 2 * Math.PI);
+        double turn = Math.IEEEremainder(to - from, 2 * Math.PI);
+        // Rounding can put an exact half turn just past pi, which would turn it the other way.
+        return Math.PI - Math.abs(turn) < 1e-9 ? Math.copySign(turn, to - from) : turn;
     }
 }
