@@ -37,7 +37,8 @@ public class Constants {
     /** Builds your localizer. Replace the body if you use dead wheels or an OctoQuad. */
     public static Localizer localizer(HardwareMap hardwareMap) {
         GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
-        // Offsets from the robot's center to the pod centers: x is forward, y is left.
+        // How far left of the robot's center the forward pod is, then how far in front of it the
+        // sideways pod is.
         pinpoint.setOffsets(-84.0, -168.0, DistanceUnit.MM);
         pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
         pinpoint.setEncoderDirections(

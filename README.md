@@ -54,7 +54,7 @@ The path follower is not on Maven Central yet. Until a release includes it, put 
 
 This writes the library to `~/.m2` and needs no keys. Then add `mavenLocal()` as the first line of the `repositories` block in your app's `build.dependencies.gradle`, before `mavenCentral()`, so the local copy wins over the older one on Maven Central. Use the line above, with the version in `Cubelib/build.gradle.kts`. If you work in a clone of this repository, you can skip all of this and use `implementation project(':Cubelib')`.
 
-Your app needs FTC SDK 11.0.0 or newer. You get that already.
+Your app needs FTC SDK 11.0.0 or newer.
 
 ### 2. Constants
 
@@ -112,6 +112,7 @@ follower.follow(Path.from(follower.pose())
 while (opModeIsActive() && !follower.isFinished()) {
     follower.periodic();
 }
+follower.stop();
 ```
 
 A path is a list of parts. Each part is a curve plus a rule for where the robot faces:

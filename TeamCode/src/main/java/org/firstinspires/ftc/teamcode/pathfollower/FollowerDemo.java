@@ -37,16 +37,14 @@ public class FollowerDemo extends LinearOpMode {
 
         follower.follow(path);
         try {
-            while (opModeIsActive() && !follower.isFinished()) {
-                follower.periodic();
-                show(follower);
-            }
             while (opModeIsActive()) {
                 follower.periodic();
                 show(follower);
-                telemetry.addLine(follower.status() == Follower.Status.ARRIVED
-                        ? "Arrived."
-                        : "Gave up: " + follower.status() + ". The robot did not reach the end.");
+                if (follower.status() == Follower.Status.ARRIVED) {
+                    telemetry.addLine("Arrived.");
+                } else if (follower.isFinished()) {
+                    telemetry.addLine("Gave up: " + follower.status() + ". The robot did not reach the end.");
+                }
                 telemetry.update();
             }
         } finally {
