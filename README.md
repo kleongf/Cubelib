@@ -67,7 +67,7 @@ public static final MecanumConfig DRIVE = new MecanumConfig()
         .backLeft("backLeft", REVERSE)
         .backRight("backRight", FORWARD)
         .size(9.15, 10.39)                   // wheelbase, then track width, in inches
-        .stopInAuto(DcMotor.ZeroPowerBehavior.BRAKE)
+        .stopInAuto(DcMotor.ZeroPowerBehavior.FLOAT)
         .stopInTeleOp(DcMotor.ZeroPowerBehavior.BRAKE);
 
 public static final FollowerConfig FOLLOWER = new FollowerConfig(1.76, 0.110, 0.0254); // kS, kV, kA
@@ -81,7 +81,7 @@ static {
 
 Use the motor names from your robot configuration. Choose each direction so that positive power turns that wheel forward. The three `FollowerConfig` numbers are placeholders until you run the feedforward tuner. Leave the three gains alone until you [tune them](#9-tune-the-gains).
 
-`stopInAuto` and `stopInTeleOp` choose what the motors do at zero power. `BRAKE` stops the robot short and `FLOAT` lets it coast. The motors use the auto setting until the first `drive()` or `driveFieldCentric()`, and the TeleOp setting from then until the OpMode ends.
+`stopInAuto` and `stopInTeleOp` choose what the motors do at zero power. `BRAKE` stops the robot short and `FLOAT` lets it coast. If you leave them out, the motors float in auto and brake in TeleOp. The motors use the auto setting until the first `drive()` or `driveFieldCentric()`, and the TeleOp setting from then until the OpMode ends.
 
 ### 3. Check in this order
 
