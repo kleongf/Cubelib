@@ -29,7 +29,7 @@ public class Constants {
             .backLeft("backLeft", REVERSE)
             .backRight("backRight", FORWARD)
             .size(9.15, 10.39) // wheelbase, then track width: distance between the wheel centers
-            .stopInAuto(DcMotor.ZeroPowerBehavior.BRAKE)
+            .stopInAuto(DcMotor.ZeroPowerBehavior.FLOAT)
             .stopInTeleOp(DcMotor.ZeroPowerBehavior.BRAKE);
 
     /** kS, kV and kA are placeholders. FeedforwardTuner measures yours. */
