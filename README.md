@@ -1,6 +1,6 @@
 # Cubelib
 
-An Android/Java utility library created by FTC Team 23641 Cuberobot. Cubelib collects reusable robot-programming building blocks that can be shared across FTC projects instead of copied between `TeamCode` modules.
+An Android/Java utility library for FTC robotics. Cubelib collects reusable robot-programming building blocks that can be shared across FTC projects instead of copied between `TeamCode` modules.
 
 ## Included APIs
 
